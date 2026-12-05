@@ -1,6 +1,7 @@
 // KiboMon: A Jornada dos Guardiões — lógica principal do jogo.
 import { WorldRenderer } from './engine/renderer';
-import { MAPS, isWalkable, isGrass, MAP_ORDER } from './world/maps';
+import { MAPS, isWalkable, isGrass, MAP_ORDER, ROUTE_INFO } from './world/maps';
+import { getMove, maxPP } from './data/moves';
 import { CITIES, GYMS, QUESTS, STORY_INTRO, PROFESSOR_LINES, ELITE_FOUR, CHAMPION, HIDDEN_TECHNIQUES, type GymDef } from './data/world';
 import { getKiboMon } from './data/kibomons';
 import { describeAppearance } from './data/customization';
@@ -32,6 +33,14 @@ export class Game {
   private playAccum = 0;
   private inBattle = false;
   private battleLocked = false;
+  /** Posição dos NPCs do mapa atual (colisão: não dá para atravessar ninguém). */
+  private npcs: { x: number; y: number }[] = [];
+  /** PP dos golpes do parceiro atual, só dentro da batalha (referência 3, DS). */
+  private battlePP: Record<string, number> = {};
+  private initBattlePP() {
+    this.battlePP = {};
+    for (const mv of movesFor(this.state.party[0])) this.battlePP[mv] = maxPP(mv);
+  }
   private battle: { enemy: PartyMon; enemyTeam: PartyMon[]; enemyIdx: number; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -67,7 +76,7 @@ export class Game {
     this.bobAmp += (wantBob - this.bobAmp) * (1 - Math.exp(-dt * 10));
     const bob = Math.abs(Math.sin(this.walkPhase)) * 0.18 * this.bobAmp;
     this.renderer.setPositions(this.fx, this.fy, this.ffx, this.ffy, dt, bob);
-    if (this.state.guided && this.state.started) { const t = this.guidedTarget(); this.renderer.setArrow(t.x, t.y, true); } else this.renderer.setArrow(0, 0, false);
+    if (this.state.guided && this.state.started && MAP_ORDER.includes(this.state.mapId)) { const t = this.guidedTarget(); this.renderer.setArrow(t.x, t.y, true); } else this.renderer.setArrow(0, 0, false);
     this.renderer.render();
   };
 
@@ -124,6 +133,7 @@ export class Game {
     this.state.currentCity = CITY_BY_MAP[this.state.mapId] || map.name;
     const npcs: { x: number; y: number; color: string; label: string }[] = [];
     map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 1, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 1, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 1, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
+    this.npcs = npcs.map(n => ({ x: n.x, y: n.y }));
     const first = this.state.party[0];
     this.renderer.loadMap(map, first ? first.id : null, first ? first.id : null, npcs, this.state.appearance);
     // sincroniza a posição contínua com o tile lógico
@@ -146,13 +156,17 @@ export class Game {
     this.ffy += (this.prevTile.y - this.ffy) * ft;
     // passo em andamento: termina até o centro do tile antes de aceitar outra direção (sem cortar diagonal)
     if (this.moveTarget) { this.advanceStep(dt); return; }
-    const d = input.dir ?? input.bufferedDir();
+    // direção: tecla segurada, ou toque guardado no buffer (consumido ao usar)
+    let d = input.dir;
+    if (!d) d = input.bufferedDir();
+    input.clearBuffer(); // 1 toque = 1 passo; segurar usa `dir`, não o buffer
     if (!d) return;
     this.lastDir = d;
     const dx = d === 'left' ? -1 : d === 'right' ? 1 : 0; const dy = d === 'up' ? -1 : d === 'down' ? 1 : 0;
     const tx = this.state.x + dx, ty = this.state.y + dy;
     const ch = this.tileAt(tx, ty);
     if (!isWalkable(ch)) return; // parede: fica parado, virado para o lado
+    if (this.npcs.some(n => n.x === tx && n.y === ty)) return; // NPC: não atravessa ninguém
     // Professor bloqueia a saída antes do inicial
     if (this.state.mapId === 'vila-aurora' && ch === 'D' && !this.state.starterChosen) { this.professorStops(); return; }
     this.moveTarget = { x: tx, y: ty };
@@ -181,12 +195,20 @@ export class Game {
   }
   /** O que acontece ao entrar num tile novo: porta de mapa ou grama alta. */
   private onEnterTile(ch: string) {
+    // "Saindo de casa" (vídeo de referência): a primeira saída do quarto não é
+    // instantânea — mãe se despede, e só então o jogador pisa na rua.
+    if (ch === 'D' && this.state.mapId === 'quarto' && !this.state.flags.leftHome) {
+      this.state.flags.leftHome = true;
+      ui.showDialog(['Você desce a escada devagar. A casa cheira a café da manhã.', 'Mãe: "Vai com calma, meu amor! E não esquece: o Professor Cedro está esperando no laboratório, ao norte!"', 'Você abre a porta... e Madureira te recebe, na Rua Firmino Fragoso.'], '—', () => { this.save(); this.changeMap(); });
+      return;
+    }
     if (ch === 'D') { this.changeMap(); return; }
     if (isGrass(ch) && this.state.starterChosen && Math.random() < 0.14) { this.startWildBattle(); return; }
   }
   private changeMap() {
     const idx = MAP_ORDER.indexOf(this.state.mapId);
     const goingSouth = this.lastDir === 'down';
+    const prevId = this.state.mapId;
     let next = this.state.mapId;
     if (this.state.mapId === 'quarto') next = 'vila-aurora';
     else if (idx >= 0) next = MAP_ORDER[goingSouth ? Math.min(MAP_ORDER.length - 1, idx + 1) : Math.max(0, idx - 1)];
@@ -197,7 +219,10 @@ export class Game {
     this.loadCurrentMap(); this.refreshHUD(); this.save();
     const city = CITIES.find(c => c.id === next) || CITIES.find(c => c.name === CITY_BY_MAP[next]);
     const msg = `Você chegou a ${this.state.currentCity}! ${city?.desc || ''}`;
-    ui.showBanner(`Você chegou a ${this.state.currentCity}!`);
+    // Banner verde de rota (referência 1): de onde você veio, para onde você vai.
+    ui.showRouteBanner(ROUTE_INFO[prevId]?.from || prevId, ROUTE_INFO[next]?.to || this.state.currentCity, goingSouth ? 'down' : 'up');
+    // Primeira chegada à vila: a câmera desce do céu até você (vídeo de referência).
+    if (next === 'vila-aurora' && prevId === 'quarto') { try { this.renderer.beginPan(this.state.x, this.state.y); } catch { /* sem WebGL, segue o jogo */ } }
     this.narrate(msg);
     if (this.state.guided) ui.showBanner(`Objetivo: ${this.currentQuestHint()}`);
   }
@@ -222,12 +247,14 @@ export class Game {
   private interact() {
     const mapId = this.state.mapId; const front = this.frontTile(); const here = this.tileAt(this.state.x, this.state.y);
     const near = (t: string) => front === t || here === t;
-    if (mapId === 'quarto' && near('P')) { ui.showMenu('PC do Quarto', [{ label: 'Espelho — Trocar visual', hint: 'Mude o visual do seu treinador', onSelect: () => this.openMirror() }, { label: 'Abrir o KiboCubo', hint: 'Ver, depositar, retirar e organizar seus KiboMons', onSelect: () => this.openKiboCubo() }, { label: 'Pegar itens (Poção x2, KiboOrbe x2)', hint: this.state.flags.pcItems ? 'Você já pegou os itens do PC' : 'Guardados no PC — só uma vez', onSelect: () => { if (this.state.flags.pcItems) { toast('O PC está vazio. Você já pegou esses itens.'); return; } this.state.flags.pcItems = true; this.state.potions += 2; this.state.orbes += 2; toast('Você pegou no PC: Poção x2 e KiboOrbe x2!'); audio.confirm(); this.refreshHUD(); this.save(); } }, { label: 'Fechar', onSelect: () => undefined }]); return; }
+    if (mapId === 'quarto' && near('P')) { ui.showMenu('PC do Quarto', [{ label: '🪞 Espelho: trocar visual', hint: 'Mude seu treinador', onSelect: () => this.openMirror() }, { label: '📦 KiboCubo', hint: 'Guardar e retirar KiboMons', onSelect: () => this.openKiboCubo() }, { label: '🎒 Pegar itens do PC', hint: this.state.flags.pcItems ? 'Você já pegou' : 'Poção x2 e KiboOrbe x2, só uma vez', onSelect: () => { if (this.state.flags.pcItems) { toast('O PC está vazio. Você já pegou esses itens.'); return; } this.state.flags.pcItems = true; this.state.potions += 2; this.state.orbes += 2; toast('Você pegou no PC: Poção x2 e KiboOrbe x2!'); audio.confirm(); this.refreshHUD(); this.save(); } }, { label: 'Fechar', onSelect: () => undefined }]); return; }
     if (mapId === 'quarto') { ui.showDialog([PROFESSOR_LINES.mother, 'Mãe: "Seu pai deixou uma carta... brincadeira! Vai logo, o Professor está esperando!"'], 'Mãe', () => this.save()); return; }
     if (near('L')) { this.labInteract(); return; }
     if (near('C')) { this.healAtCenter(); return; }
     if (near('G')) { this.gymInteract(); return; }
     if (near('E')) { this.eclipseBattle(); return; }
+    // Placa de rota (referências 1 e 2): ler a placa mostra para onde vai a rota.
+    if (near('S')) { const info = ROUTE_INFO[this.state.mapId]; ui.showDialog([info?.sign || 'Uma placa de madeira aponta o caminho.', `Você está em ${this.state.currentCity}.`, `Destino: ${info?.to || 'a próxima cidade'}.`], 'Placa'); return; }
     if (near('H')) { ui.showDialog(['Vizinho: "Dizem que um KiboMon gigante dorme na rota ao norte. Só acorda com uma flauta mágica..."', 'Vizinho: "A Equipe Eclipse anda rondando a Torre dos Ecos. Cuidado!"'], 'Vizinho'); return; }
     if (this.state.party[0]) { const m = getKiboMon(this.state.party[0].id); const moods = ['está feliz e abana a cauda!', 'pulou de alegria ao ver você!', 'cheirou uma flor e espirrou. Que fofo!', 'olha para você com olhos brilhantes. Ele confia em você!']; ui.showDialog([`${m.name} ${moods[Math.floor(Math.random() * moods.length)]}`], m.name); return; }
     ui.showDialog(['Você olha ao redor. O vento balança as árvores. Sua aventura continua!'], '—');
@@ -257,7 +284,10 @@ export class Game {
   private rivalPick(playerId: number): number { if (playerId === 1) return 4; if (playerId === 4) return 7; return 1; }
   private startRivalBattle(playerId: number) {
     const rivalId = this.rivalPick(playerId);
-    const enemy = makePartyMon(rivalId, 5);
+    // Rival um nível abaixo (4 x 5): a primeira batalha tem que ser vencível
+    // por uma criança sem poção — com os dois no nível 5, a variância de dano
+    // (4–5 por golpe, 20 de HP) decidia a luta no cara ou coroa.
+    const enemy = makePartyMon(rivalId, 4);
     this.startBattle({ enemy, enemyName: `${this.state.rivalName} (Rival)`, isWild: false, isTrainer: true, isRival: true, log: `${this.state.rivalName}: "Heh! Você escolheu esse? Eu fico com o mais forte! Vamos ver quem manda em Madureira!"` });
   }
   private healAtCenter() {
@@ -311,6 +341,7 @@ export class Game {
   private startBattle(b: { enemy: PartyMon; enemyTeam?: PartyMon[]; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string }) {
     if (!this.state.party[0]) return;
     this.inBattle = true; this.battleLocked = false;
+    this.initBattlePP();
     const team = b.enemyTeam && b.enemyTeam.length ? b.enemyTeam : [b.enemy];
     this.battle = { ...b, enemy: team[0], enemyTeam: team, enemyIdx: 0, log: b.log };
     audio.playTrack('battle'); this.narrate(b.log);
@@ -323,6 +354,7 @@ export class Game {
       player, enemy: this.battle.enemy, enemyName: this.battle.enemyName, log: this.battle.log,
       guided: this.state.guided, orbes: this.state.orbes, potions: this.state.potions,
       party: this.state.party, isTrainer: this.battle.isTrainer, mapId: this.state.mapId,
+      pp: this.battlePP,
       onMove: (mv) => this.playerMove(mv),
       onCapture: () => this.tryCaptureBattle(),
       onPotion: () => this.usePotion(),
@@ -339,22 +371,35 @@ export class Game {
   }
   private playerMove(moveName: string) {
     if (!this.battle || this.battleLocked) return;
+    // PP (referência 3, DS): sem PP, o golpe não pode ser usado.
+    if ((this.battlePP[moveName] ?? maxPP(moveName)) <= 0) { this.setLog(`${getKiboMon(this.state.party[0].id).name} tentou usar ${moveName}, mas não tem mais PP! Escolha outro golpe.`); return; }
+    this.battlePP[moveName] = (this.battlePP[moveName] ?? maxPP(moveName)) - 1;
     const player = this.state.party[0]; const enemy = this.battle.enemy;
     if (this.goesFirst(player, enemy)) {
-      if (this.doPlayerAttack(moveName)) return; // inimigo desmaiou
-      this.enemyTurn();
+      // avanço do parceiro, dano, e só então o revide do rival
+      this.attackAnim('player', () => {
+        if (this.doPlayerAttackNow(moveName)) return; // inimigo desmaiou
+        this.enemyTurn();
+      });
     } else {
-      this.enemyTurn();
-      if (!this.battle || this.battleLocked) return; // jogador desmaiou no revide
-      this.doPlayerAttack(moveName);
+      this.enemyTurn(() => {
+        if (!this.battle || this.battleLocked) return; // jogador desmaiou no revide
+        this.attackAnim('player', () => { this.doPlayerAttackNow(moveName); });
+      });
     }
   }
-  /** Ataque do jogador. Retorna true se o inimigo desmaiou. */
-  private doPlayerAttack(moveName: string): boolean {
+  /** Avanço de ataque estilo Luzaria: o sprite avança e volta, e só então o dano cai. */
+  private attackAnim(side: 'player' | 'enemy', after: () => void) {
+    ui.battleAnim(side);
+    window.setTimeout(after, 320);
+  }
+  /** Ataque do jogador (dano aplicado após a animação). Retorna true se o inimigo desmaiou. */
+  private doPlayerAttackNow(moveName: string): boolean {
     if (!this.battle) return true;
     const player = this.state.party[0]; const enemy = this.battle.enemy;
     const { dmg, eff } = calcDamage(player, enemy, moveName);
     enemy.hp = Math.max(0, enemy.hp - dmg); audio.hit();
+    ui.showDamage('enemy', `-${dmg}`, eff >= 2 ? 'super' : eff < 1 ? 'weak' : '');
     const msg = `${getKiboMon(player.id).name} usou ${moveName}! Causou ${dmg} de dano. ${eff >= 2 ? 'É super eficaz!' : eff === 0 ? 'Não afetou...' : eff < 1 ? 'Não é muito eficaz...' : ''}`;
     if (enemy.hp <= 0) {
       this.battleLocked = true; // trava os botões até o próximo KiboMon entrar
@@ -365,22 +410,27 @@ export class Game {
     this.setLog(msg);
     return false;
   }
-  /** Turno do inimigo (golpe aleatório, como antes). */
-  private enemyTurn() {
+  /** Turno do inimigo: avanço, dano, e um callback opcional quando termina. */
+  private enemyTurn(after?: () => void) {
     if (!this.battle) return;
-    const enemy = this.battle.enemy; const player = this.state.party[0];
-    const enemyMoves = movesFor(enemy); const em = enemyMoves[Math.floor(Math.random() * enemyMoves.length)];
-    const r = calcDamage(enemy, player, em);
-    player.hp = Math.max(0, player.hp - r.dmg); audio.hit();
-    const msg = `${this.battle.log} ${getKiboMon(enemy.id).name} usou ${em}! Causou ${r.dmg} de dano.`;
-    if (player.hp <= 0) {
-      this.battleLocked = true;
-      this.setLog(msg + ' Seu parceiro desmaiou!');
-      window.setTimeout(() => this.onPlayerFainted(), 900);
-      return;
-    }
-    if (this.state.guided && this.state.narrationOn) narration.speak(msg);
-    this.setLog(msg);
+    this.attackAnim('enemy', () => {
+      if (!this.battle) return;
+      const enemy = this.battle.enemy; const player = this.state.party[0];
+      const enemyMoves = movesFor(enemy); const em = enemyMoves[Math.floor(Math.random() * enemyMoves.length)];
+      const r = calcDamage(enemy, player, em);
+      player.hp = Math.max(0, player.hp - r.dmg); audio.hit();
+      ui.showDamage('player', `-${r.dmg}`, r.eff >= 2 ? 'super' : r.eff < 1 ? 'weak' : '');
+      const msg = `${getKiboMon(enemy.id).name} usou ${em}! Causou ${r.dmg} de dano.${r.eff >= 2 ? ' É super eficaz!' : r.eff === 0 ? ' Não afetou...' : r.eff < 1 ? ' Não é muito eficaz...' : ''}`;
+      if (player.hp <= 0) {
+        this.battleLocked = true;
+        this.setLog(msg + ' Seu parceiro desmaiou!');
+        window.setTimeout(() => this.onPlayerFainted(), 900);
+        return;
+      }
+      if (this.state.guided && this.state.narrationOn) narration.speak(msg);
+      this.setLog(msg);
+      after?.();
+    });
   }
   /** O inimigo desmaiou: entra o próximo do time dele, ou a vitória. */
   private onEnemyFainted() {
@@ -404,6 +454,7 @@ export class Game {
     if (nextIdx > 0) {
       const [mon] = this.state.party.splice(nextIdx, 1);
       this.state.party.unshift(mon);
+      this.initBattlePP();
       this.battleLocked = false;
       const msg = `Vai, ${getKiboMon(mon.id).name}!`;
       this.setLog(msg); this.narrate(msg);
@@ -421,13 +472,16 @@ export class Game {
     if (!mon || mon.hp <= 0) { toast('Esse parceiro está desmaiado!'); return; }
     const [m] = this.state.party.splice(idx, 1);
     this.state.party.unshift(m);
+    this.initBattlePP();
     this.setLog(`Vai, ${getKiboMon(m.id).name}!`);
     this.refreshHUD();
     window.setTimeout(() => this.enemyTurn(), 500);
   }
   private usePotion() {
     if (!this.battle || this.battleLocked) return; if (this.state.potions <= 0) { toast('Você não tem Poções!'); return; }
-    const p = this.state.party[0]; this.state.potions--; p.hp = Math.min(p.maxHp, p.hp + 20); audio.heal();
+    const p = this.state.party[0];
+    if (p.hp >= p.maxHp) { toast('HP já está cheio! Guarde a Poção para depois.'); return; }
+    this.state.potions--; p.hp = Math.min(p.maxHp, p.hp + 20); audio.heal();
     this.setLog(`${getKiboMon(p.id).name} recuperou 20 de HP com a Poção!`);
     this.refreshHUD();
     // Poção consome o turno: o rival ataca em seguida
@@ -535,26 +589,35 @@ export class Game {
   private toggleNarration() { this.state.narrationOn = !this.state.narrationOn; narration.setEnabled(this.state.narrationOn); toast(`Narração: ${this.state.narrationOn ? 'LIGADA' : 'DESLIGADA'}`); if (this.state.narrationOn) narration.speak('Narração ligada. Eu vou contar a sua jornada em voz alta!'); this.refreshHUD(); this.save(); }
   private save(showToast = false) { saveGame(this.state); if (showToast) toast('Jogo salvo!'); }
   private openMenu() {
-    if (this.inBattle) return;
+    if (this.inBattle || ui.isDialogOpen()) return;
+    // Menu curto, para crianças: 6 botões grandes, no máximo 2 toques para
+    // chegar a qualquer lugar. Opções (som, voz, guia, save) ficam num
+    // segundo nível; Liga e Míticos só aparecem quando fazem sentido.
     const state = this.state;
-    ui.showMenu('Menu — KiboMon', [
-      { label: '📖 KiboDex', hint: `${state.caught.length}/152 (${Math.round(state.caught.length / 152 * 100)}%) capturados • ${state.seen.length} vistos • 🔥 ${state.captureStreak} • ✨ ${state.shinyCount}`, onSelect: () => ui.showKiboDex(state) },
-      { label: '🎒 Equipe e Itens', hint: `${state.party.length} parceiros • Poção x${state.potions} • KiboOrbe x${state.orbes}`, onSelect: () => this.showParty() },
-      { label: '📦 KiboCubo', hint: `${state.box.length} guardados • a KiboOrbe captura, o KiboCubo guarda`, onSelect: () => this.openKiboCubo() },
-      { label: '🎨 Trocar visual (Espelho)', hint: 'Mude o visual do seu treinador', onSelect: () => this.openMirror() },
-      { label: '🧩 Puzzles do Mundo', hint: `${state.solvedPuzzles.length} resolvidos • Torre dos Ecos, Usina de Vaz Lobo, Cavernas`, onSelect: () => this.openWorldPuzzles() },
-      { label: '🗺️ Diário de Quests', hint: `${state.questsDone.length}/${QUESTS.length} missões`, onSelect: () => this.showQuests() },
-      { label: '🏅 Insígnias e Técnicas Ocultas', hint: `${state.badges.length}/8 insígnias`, onSelect: () => this.showBadges() },
-      { label: '🌍 Viajar (Voar)', hint: 'Cidades já visitadas', onSelect: () => this.showTravel() },
-      { label: '👑 Liga dos Campeões', hint: 'Elite dos 4 e o Campeão', onSelect: () => this.startLeague() },
-      { label: '✨ Buscar KiboMons Míticos', hint: 'Pós-jogo: #151 e #152', onSelect: () => this.mythicalHunt() },
-      { label: '💾 Salvar jogo', hint: 'Salvamento automático também está ligado', onSelect: () => this.save(true) },
-      { label: '⬇️ Exportar save (.json)', hint: 'Baixa um arquivo com sua aventura', onSelect: () => exportSave(state) },
-      { label: '⬆️ Importar save (.json)', hint: 'Carrega um save exportado', onSelect: () => this.importSaveFlow() },
-      { label: `🔊 Volume: ${Math.round(state.volume * 100)}%`, hint: 'Toque para alternar volume', onSelect: () => { state.volume = state.volume >= 0.9 ? 0.2 : state.volume + 0.2; audio.setVolume(state.volume); this.refreshHUD(); this.openMenu(); } },
-      { label: `🗣️ Narração: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}`, hint: 'Narração em pt-BR', onSelect: () => { this.toggleNarration(); } },
-      { label: `🧒 Modo Guiado: ${state.guided ? 'ON' : 'OFF'}`, hint: 'Seta luminosa e dicas para crianças', onSelect: () => { state.guided = !state.guided; this.refreshHUD(); } },
-      { label: '🏠 Voltar ao título', hint: 'Seu progresso é salvo', onSelect: () => { this.save(); this.state.started = false; ui.hideMenu(); this.showTitle(); } },
+    const items: { label: string; hint: string; onSelect: () => void }[] = [
+      { label: '📖 KiboDex', hint: `${state.caught.length}/152 • ${state.seen.length} vistos`, onSelect: () => ui.showKiboDex(state) },
+      { label: '🎒 Equipe', hint: `${state.party.length}/6 • 🧪 x${state.potions} • 🔮 x${state.orbes}`, onSelect: () => this.showParty() },
+      { label: '📦 KiboCubo', hint: `${state.box.length}/36 guardados`, onSelect: () => this.openKiboCubo() },
+      { label: '🧩 Quests', hint: `${state.questsDone.length}/${QUESTS.length} missões • 🏅 ${state.badges.length}/8`, onSelect: () => this.showQuests() },
+      { label: '🌍 Viajar', hint: 'Voar para as cidades', onSelect: () => this.showTravel() },
+      { label: '💾 Salvar', hint: 'Salvar agora', onSelect: () => this.save(true) },
+      { label: '⚙️ Opções', hint: 'Som, voz, guia e save', onSelect: () => this.openOptions() },
+    ];
+    if (state.badges.length >= 8 && !state.flags.champion) items.splice(5, 0, { label: '👑 Liga dos Campeões', hint: 'Elite dos 4 e o Campeão', onSelect: () => this.startLeague() });
+    if (state.flags.champion) items.splice(5, 0, { label: '✨ Buscar Míticos', hint: '#151 e #152', onSelect: () => this.mythicalHunt() });
+    ui.showMenu('Menu', items);
+  }
+  /** Segundo nível do menu: som, voz, guia, exportar/importar save e título. */
+  private openOptions() {
+    const state = this.state;
+    ui.showMenu('Opções', [
+      { label: `🔊 Som: ${Math.round(state.volume * 100)}%`, hint: 'Toque para mudar', onSelect: () => { state.volume = state.volume >= 0.9 ? 0.2 : state.volume + 0.2; audio.setVolume(state.volume); this.openOptions(); } },
+      { label: `🗣️ Narração: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}`, hint: 'Voz em pt-BR', onSelect: () => { this.toggleNarration(); this.openOptions(); } },
+      { label: `🧒 Modo Guiado: ${state.guided ? 'ON' : 'OFF'}`, hint: 'Seta e dicas', onSelect: () => { state.guided = !state.guided; this.refreshHUD(); this.openOptions(); } },
+      { label: '⬇️ Exportar save', hint: 'Baixar um .json', onSelect: () => exportSave(state) },
+      { label: '⬆️ Importar save', hint: 'Carregar um .json', onSelect: () => this.importSaveFlow() },
+      { label: '🏠 Voltar ao título', hint: 'Progresso salvo', onSelect: () => { this.save(); this.state.started = false; ui.hideMenu(); this.showTitle(); } },
+      { label: '← Voltar ao menu', hint: '', onSelect: () => this.openMenu() },
     ]);
   }
   private openMirror() {
@@ -608,13 +671,13 @@ export class Game {
     this.narrate(`Missão cumprida: ${q ? q.title : id}!`);
   }
   private showParty() {
-    const items = this.state.party.map((p, i) => { const d = getKiboMon(p.id); return { label: `${d.name} — Nv.${p.level} • HP ${p.hp}/${p.maxHp}`, hint: `${d.types.join('/')} • Golpes: ${movesFor(p).join(', ')}`, onSelect: () => { if (i !== 0) { const [m] = this.state.party.splice(i, 1); this.state.party.unshift(m); toast(`${d.name} agora lidera a equipe!`); this.loadCurrentMap(); this.refreshHUD(); } } }; });
+    const items = this.state.party.map((p, i) => { const d = getKiboMon(p.id); return { label: `${d.name} — Nv.${p.level} • HP ${p.hp}/${p.maxHp}`, hint: d.types.join(' / '), onSelect: () => { if (i !== 0) { const [m] = this.state.party.splice(i, 1); this.state.party.unshift(m); toast(`${d.name} agora lidera a equipe!`); this.loadCurrentMap(); this.refreshHUD(); } } }; });
     if (!items.length) items.push({ label: 'Você ainda não tem parceiros', hint: 'Vá ao Laboratório do Professor Cedro', onSelect: () => undefined });
     ui.showMenu('Sua equipe', items);
   }
   private showQuests() {
-    const items = QUESTS.map(q => ({ label: `${this.state.questsDone.includes(q.id) ? '✅' : '⭕'} ${q.title}`, hint: `${q.desc} — Recompensa: ${q.reward}`, onSelect: () => { toast(q.main ? 'Missão principal' : 'Missão secundária'); } }));
-    ui.showMenu('Diário de Quests', items);
+    const items = QUESTS.map(q => ({ label: `${this.state.questsDone.includes(q.id) ? '✅' : '⭕'} ${q.title}`, hint: q.reward, onSelect: () => { toast(q.main ? 'Missão principal' : 'Missão secundária'); } }));
+    ui.showMenu('Quests', items);
   }
   private showBadges() {
     const items = GYMS.map(g => ({ label: `${this.state.badges.includes(g.id) ? '🏅' : '⭕'} ${g.badge} — ${g.city}`, hint: `${g.leader} • Tipo ${g.type} • Técnica: ${g.hm}`, onSelect: () => undefined }));
