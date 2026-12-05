@@ -44,6 +44,7 @@ export class UI {
         <div class="hud-title">🌟 KiboMon <small>${state.currentCity}</small></div>
         <div class="hud-sub">${state.playerName} • 💰 ${state.money} • 🔮 KiboOrbe x${state.orbes} • 🧪 Poção x${state.potions} • 🏅 ${state.badges.length}/8</div>
         <div class="hud-sub">Parceiro: ${firstName}</div>
+        <div class="hud-sub">📖 KiboDex: ${state.caught.length}/152 (${Math.round(state.caught.length / 152 * 100)}%) • 🔥 Sequência: ${state.captureStreak} • ✨ Brilhantes: ${state.shinyCount}</div>
       </div>
       <div class="hud-right">
         <button id="btn-narr" class="hud-btn">Narração: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}</button>
@@ -96,7 +97,10 @@ export class UI {
   showKiboDex(state: GameState) {
     const m = el('menu'); m.classList.add('show');
     const rows = Array.from({ length: 152 }, (_, i) => i + 1).map((id) => { const d = getKiboMon(id); const seen = state.seen.includes(id); return `<div class="dex-row"><img src="${sprite(id, 'icon')}" alt="" /><b>#${String(id).padStart(3, '0')}</b> ${seen ? d.name : '???'} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><small>${seen ? d.description : 'Ainda não encontrado.'}</small></div>`; }).join('');
-    m.innerHTML = `<div class="menu-card dex-card"><h2>📖 KiboDex — ${state.caught.length} capturados / 152</h2><div class="dex-list">${rows}</div><button class="menu-close">Fechar (X)</button></div>`;
+    const pct = Math.round(state.caught.length / 152 * 100);
+    const nextId = Array.from({ length: 152 }, (_, i) => i + 1).find(id => !state.caught.includes(id));
+    const nextHint = nextId ? `Quase lá! Falta a #${String(nextId).padStart(3, '0')} ${getKiboMon(nextId).name} (${getKiboMon(nextId).habitat}).` : 'KiboDex completa! Você é uma Lenda Viva!';
+    m.innerHTML = `<div class="menu-card dex-card"><h2>📖 KiboDex — ${state.caught.length} capturados / 152 (${pct}%)</h2><p>${nextHint}</p><div class="dex-list">${rows}</div><button class="menu-close">Fechar (X)</button></div>`;
     m.querySelector('.menu-close')?.addEventListener('click', () => this.hideMenu());
   }
 
@@ -105,6 +109,30 @@ export class UI {
     const cards = [1, 4, 7].map((id) => { const d = getKiboMon(id); return `<button class="starter-card" data-id="${id}"><img src="${sprite(id, 'front')}" alt="${d.name}" /><b>${d.name}</b><span>${d.types.join(' / ')}</span><small>${d.description}</small><i>🔮 KiboOrbe</i></button>`; }).join('');
     m.innerHTML = `<div class="menu-card"><h2>Escolha seu parceiro!</h2><p>Três KiboOrbes brilham sobre a mesa do laboratório. Escolha com o coração.</p><div class="starter-row">${cards}</div><div class="orbe"><img src="${kiboOrbeSprite(48)}" alt="KiboOrbe" /></div></div>`;
     m.querySelectorAll('.starter-card').forEach((b) => b.addEventListener('click', () => { const id = Number((b as HTMLElement).dataset.id); this.hideMenu(); cbs.onPick(id); }));
+  }
+
+
+  showKiboCubo(state: GameState, actions: { withdraw: (boxIdx: number) => void; deposit: (partyIdx: number) => void; release: (boxIdx: number) => void }) {
+    const m = el('menu'); m.classList.add('show');
+    let tab = 0;
+    const boxOf = (mon: PartyMon, i: number) => mon.box ?? (i % 3);
+    const render = () => {
+      const stored = state.box.map((mon, i) => ({ mon, i })).filter(x => boxOf(x.mon, x.i) === tab);
+      const storedRows = stored.length ? stored.map(({ mon, i }) => { const d = getKiboMon(mon.id); return `<div class="dex-row"><img src="${sprite(mon.id, 'icon')}" alt="" /><b>${mon.shiny ? '✨ ' : ''}${d.name}</b> Nv.${mon.level} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><button class="hud-btn" data-w="${i}">Retirar</button><button class="hud-btn" data-r="${i}">Soltar</button></div>`; }).join('') : '<p>Esta caixa está vazia. Capture mais KiboMons!</p>';
+      const partyRows = state.party.map((mon, i) => { const d = getKiboMon(mon.id); return `<div class="dex-row"><img src="${sprite(mon.id, 'icon')}" alt="" /><b>${mon.shiny ? '✨ ' : ''}${d.name}</b> Nv.${mon.level} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span>${state.party.length > 1 ? `<button class="hud-btn" data-d="${i}">Depositar</button>` : '<small>líder da equipe</small>'}</div>`; }).join('');
+      m.innerHTML = `<div class="menu-card dex-card"><h2>📦 KiboCubo — o guarda dos seus KiboMons</h2>
+        <p>A KiboOrbe captura, o KiboCubo guarda! Equipe: ${state.party.length}/6 • Guardados: ${state.box.length} • KiboDex: ${state.caught.length}/152 (${Math.round(state.caught.length / 152 * 100)}%)</p>
+        <div class="creator-row">${[0, 1, 2].map(n => `<button class="choice-btn ${tab === n ? 'sel' : ''}" data-tab="${n}">Caixa ${n + 1}</button>`).join('')}</div>
+        <h3>Caixa ${tab + 1} — guardados</h3><div class="dex-list">${storedRows}</div>
+        <h3>Sua equipe (toque em Depositar para guardar)</h3><div class="dex-list">${partyRows}</div>
+        <button class="menu-close">Fechar (X)</button></div>`;
+      m.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = Number((b as HTMLElement).dataset.tab); render(); }));
+      m.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => { this.hideMenu(); actions.withdraw(Number((b as HTMLElement).dataset.w)); }));
+      m.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => { this.hideMenu(); actions.release(Number((b as HTMLElement).dataset.r)); }));
+      m.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => { this.hideMenu(); actions.deposit(Number((b as HTMLElement).dataset.d)); }));
+      m.querySelector('.menu-close')?.addEventListener('click', () => this.hideMenu());
+    };
+    render();
   }
 
   renderBattle(opts: {
