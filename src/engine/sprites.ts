@@ -2,7 +2,7 @@
 // rampa de 5 tons por cor, contorno escuro #241a30 de 1px, luz de
 // cima-esquerda, sombra embaixo, olhos com brilho. Zero imagens externas.
 import { getKiboMon } from '../data/kibomons';
-import { ramp, OUTLINE, mixHex, shade } from './palette';
+import { ramp, OUTLINE, shade } from './palette';
 import type { Appearance } from '../data/customization';
 
 function hash(n: number): number { let x = n * 2654435761; x ^= x >> 15; x = (x * 2246822519) >>> 0; return x / 4294967295; }
@@ -91,8 +91,12 @@ export function makeSprite(id: number, view: 'front' | 'back' | 'icon' = 'front'
   const dark = ramp(c2);
   const light = ramp(c3);
   const stage = def.stage;
-  const bw = stage === 3 ? 4.6 : stage === 2 ? 4.0 : 3.4;
-  const bh = stage === 3 ? 3.6 : stage === 2 ? 3.2 : 2.8;
+  // Silhueta por tipo (leve, mas visível de longe): tanque é largo e baixo,
+  // voador é esguio; os demais mantêm o corpo padrão. A cor vem depois da forma.
+  const isTank = def.types.includes('Rocha') || def.types.includes('Terra') || def.types.includes('Metálico');
+  const isSlim = def.types.includes('Voador') || def.types.includes('Dragão');
+  const bw = (stage === 3 ? 4.6 : stage === 2 ? 4.0 : 3.4) + (isTank ? 0.7 : 0) - (isSlim ? 0.5 : 0);
+  const bh = (stage === 3 ? 3.6 : stage === 2 ? 3.2 : 2.8) - (isTank ? 0.4 : 0);
   const bcx = 8, bcy = 10.6;
   const hw = bw + 1.6, hcx = 8, hcy = 5.6;
   const isFire = def.types.includes('Fogo');
@@ -125,9 +129,9 @@ export function makeSprite(id: number, view: 'front' | 'back' | 'icon' = 'front'
   }
   // ---- corpo com rampa ----
   p.shadedEllipse(bcx, bcy, bw, bh, body);
-  // barriga clara
-  p.ellipse(bcx, bcy + 0.7, bw - 1.4, bh - 1.4, mixHex(c1, '#ffffff', 0.45));
-  p.ellipse(bcx, bcy + 1.1, bw - 2, bh - 1.8, '#ffffff');
+  // barriga com a luz da própria rampa, nunca branco chapado (achata o volume)
+  p.ellipse(bcx, bcy + 0.7, bw - 1.4, bh - 1.4, body[1]);
+  p.ellipse(bcx, bcy + 1.1, bw - 2, bh - 1.8, body[0]);
   // manchas determinísticas com tom escuro
   for (let i = 0; i < 4; i++) {
     if (rnd() > 0.45) p.ellipse(bcx - bw + 1 + rnd() * (bw * 2 - 2), bcy - 1 + rnd() * 2.4, 0.7, 0.6, dark[2]);
@@ -203,7 +207,7 @@ export function makeTrainerSprite(color: string, size = 96): string {
   p.rect(6, 12, 2, 2, '#1f2937'); p.rect(8, 12, 2, 2, '#1f2937'); // sapatos
   p.shadedEllipse(8, 9.5, 3, 2.6, cloth); // corpo
   p.rect(5, 8, 1, 3, skin[2]); p.rect(10, 8, 1, 3, skin[2]); // braços
-  p.ellipse(8, 9, 2, 0.7, '#ffffff'); // detalhe claro da roupa
+  p.ellipse(8, 9, 2, 0.7, cloth[0]); // detalhe claro da roupa, na rampa
   p.shadedEllipse(8, 5, 2.2, 2.2, skin); // cabeça
   p.ellipse(8, 3.4, 2.4, 1.4, hair[2]); // cabelo
   p.ellipse(6, 4.6, 0.6, 0.6, '#111827'); p.ellipse(10, 4.6, 0.6, 0.6, '#111827');
