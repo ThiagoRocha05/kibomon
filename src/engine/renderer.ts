@@ -8,7 +8,7 @@ import { sprite, makeTrainerSprite, makePlayerSprite } from './sprites';
 import type { Appearance } from '../data/customization';
 import {
   biomeFor, groundTexture, waterTexture, stoneTexture, roofTexture,
-  skyTexture, mixHex, type Biome,
+  skyTexture, mixHex, hash2, type Biome,
 } from './palette';
 
 export interface MapDef { id: string; name: string; w: number; h: number; rows: string[]; ground: number; waterColor?: number; }
@@ -43,8 +43,9 @@ export class WorldRenderer {
   arrow: THREE.Mesh | null = null;
   private group = new THREE.Group();
   private tileSize = 2;
-  private camTarget = new THREE.Vector3(0, 12, 9);
+  private camTarget = new THREE.Vector3(0, 13.5, 8);
   private camLook = new THREE.Vector3(0, 0, 0);
+  private playerShadow: THREE.Mesh | null = null;
   private waterTex: THREE.CanvasTexture | null = null;
   private waterMats: THREE.MeshLambertMaterial[] = [];
   private grassMeshes: THREE.Mesh[] = [];
@@ -60,7 +61,7 @@ export class WorldRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
     const hemi = new THREE.HemisphereLight(0xfff6d8, 0x3d6b4a, 1.05); this.scene.add(hemi);
     this.sun = new THREE.DirectionalLight(0xffe9a8, 1.6);
     this.sun.position.set(14, 24, 8);
@@ -98,7 +99,7 @@ export class WorldRenderer {
     this.backdropMode = false;
     while (this.group.children.length) { const c = this.group.children.pop()!; this.group.remove(c); }
     this.npcSprites = []; this.waterMats = []; this.grassMeshes = [];
-    this.particles = null; this.particleVel = null;
+    this.particles = null; this.particleVel = null; this.playerShadow = null;
     const b = biomeFor(map.id);
     this.setSky(b);
     const t = this.tileSize;
@@ -121,21 +122,42 @@ export class WorldRenderer {
     };
     const trunkMat = lam(0x6b4423);
     const tree = (x: number, y: number) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 1.6, 6), trunkMat);
-      trunk.position.set(x * t, 0.8, y * t); trunk.castShadow = true; this.group.add(trunk);
-      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.4, 7), lam(parseInt(b.tree.slice(1), 16)));
-      c1.position.set(x * t, 2.6, y * t); c1.castShadow = true; this.group.add(c1);
-      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.8, 7), lam(parseInt(mixHex(b.tree, '#ffffff', 0.25).slice(1), 16)));
-      c2.position.set(x * t, 3.8, y * t); c2.castShadow = true; this.group.add(c2);
-      const c3 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 7, 6), lam(parseInt(mixHex(b.tree, '#ffffff', 0.45).slice(1), 16)));
-      c3.position.set(x * t, 4.6, y * t); this.group.add(c3);
+      // 3 variantes por hash da posição: copa tripla, copa alta e esguia, copa redonda com frutos
+      const v = hash2(x, y, 31);
+      const variant = v < 0.45 ? 0 : v < 0.75 ? 1 : 2;
+      const trunkH = variant === 1 ? 2.2 : 1.6;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, trunkH, 6), trunkMat);
+      trunk.position.set(x * t, trunkH / 2, y * t); trunk.castShadow = true; this.group.add(trunk);
+      const top = trunkH + 1.0;
+      if (variant === 2) {
+        const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), lam(parseInt(b.tree.slice(1), 16)));
+        c1.position.set(x * t, top + 0.6, y * t); c1.castShadow = true; this.group.add(c1);
+        const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.95, 8, 6), lam(parseInt(mixHex(b.tree, '#ffffff', 0.25).slice(1), 16)));
+        c2.position.set(x * t + 0.4, top + 1.5, y * t); this.group.add(c2);
+        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), lam(parseInt(b.flower[(x * 3 + y) % b.flower.length].slice(1), 16)));
+        fruit.position.set(x * t - 0.9, top + 0.4, y * t + 0.5); this.group.add(fruit);
+      } else {
+        const r1 = variant === 1 ? 1.2 : 1.5, h1 = variant === 1 ? 3.0 : 2.4;
+        const c1 = new THREE.Mesh(new THREE.ConeGeometry(r1, h1, 7), lam(parseInt(b.tree.slice(1), 16)));
+        c1.position.set(x * t, top + h1 / 2 - 0.4, y * t); c1.castShadow = true; this.group.add(c1);
+        const c2 = new THREE.Mesh(new THREE.ConeGeometry(r1 * 0.7, h1 * 0.75, 7), lam(parseInt(mixHex(b.tree, '#ffffff', 0.25).slice(1), 16)));
+        c2.position.set(x * t, top + h1 - 0.6, y * t); c2.castShadow = true; this.group.add(c2);
+        if (variant === 0) {
+          const c3 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 7, 6), lam(parseInt(mixHex(b.tree, '#ffffff', 0.45).slice(1), 16)));
+          c3.position.set(x * t, top + h1 + 0.2, y * t); this.group.add(c3);
+        }
+      }
       this.blobShadow(x, y, 1.1);
     };
     const roofTex = (base: string, dark: string) => canvasTex(roofTexture(base, dark));
     const building = (x: number, y: number, w: number, h: number, d: number, wall: number, roofBase: string, roofDark: string) => {
       box(x, y, w, h, d, wall);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 1.5, 4), new THREE.MeshLambertMaterial({ map: roofTex(roofBase, roofDark) }));
-      roof.position.set(x * t, h + 0.7, y * t); roof.rotation.y = Math.PI / 4; roof.castShadow = true; this.group.add(roof);
+      // faixa de oclusão na base: vende volume com custo zero
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.15, 0.3, d + 0.15), lam(0x1f2937));
+      strip.position.set(x * t, 0.15, y * t); this.group.add(strip);
+      const roofH = 1.5 + hash2(x, y, 41) * 0.5;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, roofH, 4), new THREE.MeshLambertMaterial({ map: roofTex(roofBase, roofDark) }));
+      roof.position.set(x * t, h + roofH / 2 - 0.1, y * t); roof.rotation.y = Math.PI / 4; roof.castShadow = true; this.group.add(roof);
       // janelas com brilho
       const win = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ color: 0xfff6a8 }));
       win.position.set(x * t - w / 4, h * 0.55, y * t + d / 2 + 0.02); this.group.add(win);
@@ -149,10 +171,14 @@ export class WorldRenderer {
       const ch = map.rows[y]?.[x] || '.';
       if (ch === 'T') tree(x, y);
       else if (ch === 'g') {
-        const g = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4), lam(parseInt(mixHex(b.ground[2], '#ffffff', 0.1).slice(1), 16)));
-        g.position.set(x * t, 0.55, y * t); g.castShadow = true; this.group.add(g); this.grassMeshes.push(g);
-        const g2 = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 4), lam(parseInt(b.ground[1].slice(1), 16)));
-        g2.position.set(x * t + 0.5, 0.45, y * t + 0.4); this.group.add(g2); this.grassMeshes.push(g2);
+        // grama alta mais alta e variada: cobre um pouco os pés e balança
+        const hs = 0.9 + hash2(x, y, 17) * 0.4;
+        const g = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1 * hs, 4), lam(parseInt(mixHex(b.ground[2], '#ffffff', 0.1).slice(1), 16)));
+        g.position.set(x * t, 0.55 * hs, y * t); g.castShadow = true; this.group.add(g); this.grassMeshes.push(g);
+        const g2 = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9 * hs, 4), lam(parseInt(b.ground[1].slice(1), 16)));
+        g2.position.set(x * t + 0.5, 0.45 * hs, y * t + 0.4); this.group.add(g2); this.grassMeshes.push(g2);
+        const g3 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.8 * hs, 4), lam(parseInt(mixHex(b.ground[2], '#ffffff', 0.25).slice(1), 16)));
+        g3.position.set(x * t - 0.5, 0.4 * hs, y * t - 0.3); this.group.add(g3); this.grassMeshes.push(g3);
       } else if (ch === 'w') {
         const wm = new THREE.MeshLambertMaterial({ map: waterTex, color: 0xffffff, transparent: true, opacity: 0.92 });
         this.waterMats.push(wm);
@@ -185,6 +211,7 @@ export class WorldRenderer {
     // jogador / seguidor / NPCs como billboards, com sombra no chão
     if (appearance) { this.playerSprite = this.spriteFrom(makePlayerSprite(appearance)); this.group.add(this.playerSprite); }
     else if (playerId !== null) { this.playerSprite = this.spriteFrom(sprite(playerId, 'front')); this.group.add(this.playerSprite); }
+    if (this.playerSprite) this.playerShadow = this.blobShadow(0, 0, 0.9);
     if (followerId !== null) { this.followerSprite = this.spriteFrom(sprite(followerId, 'front'), 1.6); this.group.add(this.followerSprite); }
     for (const n of npcs) {
       const s = this.spriteFrom(makeTrainerSprite(n.color)); s.position.set(n.x * this.tileSize, 1.1, n.y * this.tileSize);
@@ -215,17 +242,30 @@ export class WorldRenderer {
     this.backdropMode = true;
     this.backdropAngle = 0;
   }
-  setPositions(px: number, py: number, fx?: number, fy?: number) {
+  /**
+   * Posiciona jogador e seguidor (posições contínuas, em tiles, com fração)
+   * e move a câmera com lerp exponencial por dt (D9: sem tremor e sem
+   * depender da taxa de frames). `bob` é a altura do balanço do passo (0 a ~0,18).
+   */
+  setPositions(px: number, py: number, fx?: number, fy?: number, dt = 0.016, bob = 0) {
     const t = this.tileSize;
-    if (this.playerSprite) this.playerSprite.position.set(px * t, 1.2, py * t);
-    if (this.followerSprite && fx !== undefined && fy !== undefined) this.followerSprite.position.set(fx * t, 1.0, fy * t);
-    // câmera com lerp: segue suave, sem tremor, um pouco mais próxima
+    if (this.playerSprite) this.playerSprite.position.set(px * t, 1.2 + bob, py * t);
+    if (this.playerShadow) {
+      // sombra de contato do jogador: segue os pés e encolhe quando ele sobe no bob
+      this.playerShadow.position.set(px * t, 0.06, py * t);
+      const s = Math.max(0.7, 1 - bob * 1.6);
+      this.playerShadow.scale.set(s, s, 1);
+    }
+    if (this.followerSprite && fx !== undefined && fy !== undefined) this.followerSprite.position.set(fx * t, 1.0 + bob * 0.8, fy * t);
+    // câmera com lerp exponencial: mesmo suavidade a 30 ou 60 fps, sem tremor
+    const a = 1 - Math.exp(-dt * 7);
     const tx = px * t, tz = py * t;
-    this.camTarget.lerp(new THREE.Vector3(tx, 11.5, tz + 9.5), 0.12);
-    this.camLook.lerp(new THREE.Vector3(tx, 0, tz - 1), 0.12);
+    this.camTarget.lerp(new THREE.Vector3(tx, 13.5, tz + 8), a);
+    this.camLook.lerp(new THREE.Vector3(tx, 0, tz - 1), a);
     this.camera.position.copy(this.camTarget);
     this.camera.lookAt(this.camLook);
-    if (this.sun) { this.sun.position.set(tx + 14, 24, tz + 8); this.sun.target.position.set(tx, 0, tz); this.sun.target.updateMatrixWorld(); }
+    // sol em passos de 2 unidades: a sombra projetada não treme enquanto o jogador anda
+    if (this.sun) { const sx = Math.round(tx / 2) * 2, sz = Math.round(tz / 2) * 2; this.sun.position.set(sx + 14, 24, sz + 8); this.sun.target.position.set(sx, 0, sz); this.sun.target.updateMatrixWorld(); }
   }
   setArrow(x: number, y: number, visible: boolean) { if (!this.arrow) return; this.arrow.visible = visible; this.arrow.position.set(x * this.tileSize, 2.2 + Math.sin(Date.now() / 300) * 0.25, y * this.tileSize); this.arrow.rotation.y = Date.now() / 500; }
   render() {
