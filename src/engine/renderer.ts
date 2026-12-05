@@ -7,12 +7,12 @@ import * as THREE from 'three';
 import { sprite, makeTrainerSprite, makePlayerSprite } from './sprites';
 import type { Appearance } from '../data/customization';
 import {
-  biomeFor, groundTexture, waterTexture, stoneTexture, roofTexture,
+  biomeFor, groundTextureWorld, waterTexture, stoneTexture, sandTexture, roofTexture,
   skyTexture, mixHex, hash2, type Biome,
 } from './palette';
 
 export interface MapDef { id: string; name: string; w: number; h: number; rows: string[]; ground: number; waterColor?: number; }
-export type Tile = '.' | '#' | 'T' | 'g' | 'w' | 'H' | 'L' | 'C' | 'G' | 'B' | 'F' | 'P' | 'D' | 'E';
+export type Tile = '.' | '#' | 'T' | 'g' | 'w' | 'H' | 'L' | 'C' | 'G' | 'B' | 'F' | 'P' | 'D' | 'E' | 'p' | 's' | 'f' | 'S';
 
 function canvasTex(c: HTMLCanvasElement, repeat = 1): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
@@ -103,7 +103,8 @@ export class WorldRenderer {
     const b = biomeFor(map.id);
     this.setSky(b);
     const t = this.tileSize;
-    const groundTex = canvasTex(groundTexture(b, map.id.length * 13 + 5), Math.max(2, Math.round(map.w / 4)));
+    // v5: chão do mapa inteiro, sem repetição por tile (ver palette.groundTextureWorld)
+    const groundTex = canvasTex(groundTextureWorld(b, map.id.length * 13 + 5, map.w, map.h), 1);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(map.w * t, map.h * t),
       new THREE.MeshLambertMaterial({ map: groundTex }),
@@ -113,6 +114,7 @@ export class WorldRenderer {
     ground.receiveShadow = true;
     this.group.add(ground);
     const stoneTex = canvasTex(stoneTexture(b));
+    const sandTex = canvasTex(sandTexture(b));
     const waterTex = canvasTex(waterTexture(b), 1);
     this.waterTex = waterTex;
     const lam = (color: number, map?: THREE.Texture) => new THREE.MeshLambertMaterial({ color, map });
@@ -122,14 +124,22 @@ export class WorldRenderer {
     };
     const trunkMat = lam(0x6b4423);
     const tree = (x: number, y: number) => {
-      // 3 variantes por hash da posição: copa tripla, copa alta e esguia, copa redonda com frutos
+      // 4 variantes por hash da posição: copa tripla, copa alta e esguia,
+      // copa redonda com frutos e copa densa em cachos (referência 1: árvores densas)
       const v = hash2(x, y, 31);
-      const variant = v < 0.45 ? 0 : v < 0.75 ? 1 : 2;
+      const variant = v < 0.4 ? 0 : v < 0.65 ? 1 : v < 0.9 ? 2 : 3;
       const trunkH = variant === 1 ? 2.2 : 1.6;
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, trunkH, 6), trunkMat);
       trunk.position.set(x * t, trunkH / 2, y * t); trunk.castShadow = true; this.group.add(trunk);
       const top = trunkH + 1.0;
-      if (variant === 2) {
+      if (variant === 3) {
+        // copa densa: 3 esferas em cacho, como as árvores da referência 1
+        const spots: [number, number, number, number][] = [[0, 0, 0, 1.35], [-0.9, -0.3, 0.5, 1.0], [0.9, 0.2, 0.4, 1.05]];
+        spots.forEach(([dx, dz, dy, r], i) => {
+          const c = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), lam(parseInt(mixHex(b.tree, i === 0 ? '#ffffff' : b.treeDark, i === 0 ? 0.2 : 0.15).slice(1), 16)));
+          c.position.set(x * t + dx, top + 0.7 + dy, y * t + dz); c.castShadow = true; this.group.add(c);
+        });
+      } else if (variant === 2) {
         const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), lam(parseInt(b.tree.slice(1), 16)));
         c1.position.set(x * t, top + 0.6, y * t); c1.castShadow = true; this.group.add(c1);
         const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.95, 8, 6), lam(parseInt(mixHex(b.tree, '#ffffff', 0.25).slice(1), 16)));
@@ -184,7 +194,16 @@ export class WorldRenderer {
         this.waterMats.push(wm);
         const wmesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.25, 1.9), wm);
         wmesh.position.set(x * t, 0.12, y * t); this.group.add(wmesh);
-      } else if (ch === 'H') building(x, y, 3, 2.2, 3, 0xf5ead0, '#ef4444', '#7f1d1d');
+      } else if (ch === 'H') {
+        if (map.id === 'quarto') {
+          // cama do quarto: base de madeira + travesseiro branco + cobertor verde
+          box(x, y, 2.6, 0.7, 1.8, 0x8b5a2b);
+          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 1.4), lam(0xf8fafc));
+          pillow.position.set(x * t - 0.8, 0.8, y * t); this.group.add(pillow);
+          const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 1.7), lam(0x22c55e));
+          blanket.position.set(x * t + 0.4, 0.78, y * t); this.group.add(blanket);
+        } else building(x, y, 3, 2.2, 3, 0xf5ead0, '#ef4444', '#7f1d1d');
+      }
       else if (ch === 'L') building(x, y, 4, 2.4, 3, 0xe0f2fe, '#0ea5e9', '#0c4a6e');
       else if (ch === 'C') building(x, y, 3.5, 2.6, 3, 0xfef3c7, '#22c55e', '#14532d');
       else if (ch === 'G') { building(x, y, 4, 2.8, 3, 0xe2e8f0, '#f59e0b', '#78350f'); }
@@ -200,7 +219,44 @@ export class WorldRenderer {
         const top = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.8, 4), lam(0x8ae8ff));
         top.position.set(x * t, 3.9, y * t); top.rotation.y = Math.PI / 4; this.group.add(top);
         this.blobShadow(x, y, 1.8);
-      } else if (ch === 'P') box(x, y, 1.2, 1, 1, 0x67e8f9);
+      } else if (ch === 'p') {
+        // caminho de pedra (referência 1): laje baixa com textura de pedra, tom variado por tile
+        const shade = 0.9 + hash2(x, y, 53) * 0.2;
+        const pm = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.9), new THREE.MeshLambertMaterial({ map: stoneTex, color: new THREE.Color(shade, shade, shade) }));
+        pm.position.set(x * t, 0.07, y * t); pm.receiveShadow = true; this.group.add(pm);
+      } else if (ch === 's') {
+        // caminho de areia (referência 2): faixa clara com textura de areia e pegadas
+        const sm = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.9), new THREE.MeshLambertMaterial({ map: sandTex }));
+        sm.position.set(x * t, 0.07, y * t); sm.receiveShadow = true; this.group.add(sm);
+      } else if (ch === 'f') {
+        // cerca branca (referência 1): 3 estacas + trilho, com sombra
+        const fenceMat = lam(0xf8fafc);
+        for (let i = -1; i <= 1; i++) {
+          const picket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.1, 0.28), fenceMat);
+          picket.position.set(x * t + i * 0.65, 0.55, y * t); picket.castShadow = true; this.group.add(picket);
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.35, 4), fenceMat);
+          tip.position.set(x * t + i * 0.65, 1.25, y * t); tip.rotation.y = Math.PI / 4; this.group.add(tip);
+        }
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 0.12), fenceMat);
+        rail.position.set(x * t, 0.7, y * t); this.group.add(rail);
+        this.blobShadow(x, y, 0.8);
+      } else if (ch === 'S') {
+        // placa de rota (referências 1 e 2): poste + tábua verde com borda branca
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.4, 6), lam(0x6b4423));
+        post.position.set(x * t, 0.7, y * t); post.castShadow = true; this.group.add(post);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 0.16), lam(0x2e7d32));
+        board.position.set(x * t, 1.7, y * t); board.castShadow = true; this.group.add(board);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.18), lam(0xf8fafc));
+        trim.position.set(x * t, 2.18, y * t); this.group.add(trim);
+        this.blobShadow(x, y, 0.8);
+      } else if (ch === 'P') {
+        if (map.id === 'quarto') {
+          // PC do quarto: mesa de madeira + monitor aceso
+          box(x, y, 1.8, 0.9, 1, 0x6b4423);
+          const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }));
+          screen.position.set(x * t, 1.4, y * t - 0.3); screen.rotation.x = -0.2; this.group.add(screen);
+        } else box(x, y, 1.2, 1, 1, 0x67e8f9);
+      }
     }
     // partículas ambiente do bioma
     if (b.particle !== 'nenhum') this.spawnParticles(b, map);
@@ -266,6 +322,15 @@ export class WorldRenderer {
     this.camera.lookAt(this.camLook);
     // sol em passos de 2 unidades: a sombra projetada não treme enquanto o jogador anda
     if (this.sun) { const sx = Math.round(tx / 2) * 2, sz = Math.round(tz / 2) * 2; this.sun.position.set(sx + 14, 24, sz + 8); this.sun.target.position.set(sx, 0, sz); this.sun.target.updateMatrixWorld(); }
+  }
+  /** Abertura "saindo de casa" (vídeo de referência): a câmera começa alta e
+   * longe e desce suavemente até o jogador — o lerp de setPositions faz o resto. */
+  beginPan(px: number, py: number) {
+    const t = this.tileSize;
+    this.camTarget.set(px * t, 21, py * t + 16);
+    this.camLook.set(px * t, 0, py * t);
+    this.camera.position.copy(this.camTarget);
+    this.camera.lookAt(this.camLook);
   }
   setArrow(x: number, y: number, visible: boolean) { if (!this.arrow) return; this.arrow.visible = visible; this.arrow.position.set(x * this.tileSize, 2.2 + Math.sin(Date.now() / 300) * 0.25, y * this.tileSize); this.arrow.rotation.y = Date.now() / 500; }
   render() {
