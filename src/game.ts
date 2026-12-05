@@ -1,18 +1,22 @@
 // KiboMon: A Jornada dos Guardiões — lógica principal do jogo.
 import { WorldRenderer } from './engine/renderer';
 import { MAPS, isWalkable, isGrass, MAP_ORDER } from './world/maps';
-import { CITIES, GYMS, QUESTS, STORY_INTRO, PROFESSOR_LINES, ELITE_FOUR, CHAMPION, HIDDEN_TECHNIQUES } from './data/world';
+import { CITIES, GYMS, QUESTS, STORY_INTRO, PROFESSOR_LINES, ELITE_FOUR, CHAMPION, HIDDEN_TECHNIQUES, type GymDef } from './data/world';
 import { getKiboMon } from './data/kibomons';
+import { describeAppearance } from './data/customization';
 import { makePartyMon, calcDamage, gainXp, movesFor, tryCapture, wildMonFor, trainerTeam, type PartyMon } from './battle/battle';
 import { ui, toast } from './ui/ui';
 import { input, type Dir } from './engine/input';
 import { audio } from './audio/audio';
 import { narration } from './audio/narration';
 import { saveGame, loadGame, hasSave, exportSave, importSave } from './engine/save';
-import { defaultState, type GameState } from './engine/state';
+import { defaultState, migrateState, type GameState } from './engine/state';
+import { showCreator } from './ui/creator';
+import { puzzleUI } from './ui/puzzle';
+import { gymPuzzle, WORLD_PUZZLES } from './world/puzzles';
 
-const WILD_BY_MAP: Record<string, string> = { 'vila-aurora': 'Vila Aurora', 'rota-1': 'Vila Aurora', 'cidade-pedra': 'Cidade Pedra', 'cidade-cascata': 'Cidade Cascata', 'torre-ecos': 'Cidade Relâmpago', 'estrada-vitoria': 'Cidade Terra', 'liga': 'Cidade Terra' };
-const CITY_BY_MAP: Record<string, string> = { 'quarto': 'Vila Aurora', 'vila-aurora': 'Vila Aurora', 'rota-1': 'Floresta de Musgo', 'cidade-pedra': 'Cidade Pedra', 'cidade-cascata': 'Cidade Cascata', 'torre-ecos': 'Torre dos Ecos', 'estrada-vitoria': 'Estrada da Vitória', 'liga': 'Liga dos Campeões' };
+const WILD_BY_MAP: Record<string, string> = { 'vila-aurora': 'Madureira — Rua Firmino Fragoso', 'rota-1': 'Madureira — Rua Firmino Fragoso', 'cidade-pedra': 'Cascadura — Cidade Pedra', 'cidade-cascata': 'Parque Madureira — Cidade Cascata', 'torre-ecos': 'Estação Madureira — Cidade Relâmpago', 'estrada-vitoria': 'Cidade do Pampa — Rio Grande do Sul (RS)', 'liga': 'Cidade do Pampa — Rio Grande do Sul (RS)' };
+const CITY_BY_MAP: Record<string, string> = { 'quarto': 'Madureira — Rua Firmino Fragoso', 'vila-aurora': 'Madureira — Rua Firmino Fragoso', 'rota-1': 'Floresta de Musgo do Parque Madureira', 'cidade-pedra': 'Cascadura — Cidade Pedra', 'cidade-cascata': 'Parque Madureira — Cidade Cascata', 'torre-ecos': 'Torre dos Ecos — Viaduto de Madureira', 'estrada-vitoria': 'Estrada do Portela — Estrada da Vitória', 'liga': 'Liga dos Campeões — Maracanã' };
 
 export class Game {
   state: GameState = defaultState();
@@ -21,7 +25,7 @@ export class Game {
   private lastDir: Dir = 'down';
   private followerPos = { x: 5, y: 6 };
   private inBattle = false;
-  private battle: { enemy: PartyMon; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string } | null = null;
+  private battle: { enemy: PartyMon; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string } | null = null;
   private moving = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -59,7 +63,7 @@ export class Game {
     audio.playTrack('town');
     ui.showTitle(this.state, hasSave(), {
       onNew: () => this.newGame(),
-      onContinue: () => { const s = loadGame(); if (s) { this.state = s; this.afterLoad(); } },
+      onContinue: () => { const s = loadGame(); if (s) { this.state = migrateState(s); this.afterLoad(); } },
       onToggleGuided: () => { this.state.guided = !this.state.guided; },
       onToggleNarration: () => { this.state.narrationOn = !this.state.narrationOn; narration.setEnabled(this.state.narrationOn); },
     });
@@ -73,18 +77,24 @@ export class Game {
     this.state = defaultState();
     this.state.started = true;
     narration.setEnabled(this.state.narrationOn);
-    this.loadCurrentMap(); this.refreshHUD();
-    this.narrate(STORY_INTRO.join(' '));
-    ui.showDialog([...STORY_INTRO, PROFESSOR_LINES.welcome], 'Professor Cedro', () => this.askNames());
+    // Espelho do Treinador: criação de personagem (menino/menina, nome, cabelo, roupa e cores)
+    showCreator({
+      initial: this.state.appearance, rivalName: this.state.rivalName,
+      onConfirm: ({ appearance, rivalName }) => {
+        this.state.appearance = appearance;
+        this.state.playerName = appearance.name;
+        this.state.rivalName = rivalName;
+        this.state.introDone = true;
+        this.loadCurrentMap(); this.refreshHUD();
+        this.narrate(STORY_INTRO.join(' '));
+        ui.showDialog([...STORY_INTRO, PROFESSOR_LINES.welcome, describeAppearance(appearance), PROFESSOR_LINES.kiboCubo], 'Professor Cedro', () => this.beginAdventure());
+      },
+      narrate: (text) => this.narrate(text),
+    });
   }
-  private askNames() {
-    const p = window.prompt('Qual é o seu nome, jovem treinador?', 'Kibo');
-    if (p && p.trim()) this.state.playerName = p.trim().slice(0, 12);
-    const r = window.prompt('E qual é o nome do seu Rival?', 'Caio');
-    if (r && r.trim()) this.state.rivalName = r.trim().slice(0, 12);
-    this.state.introDone = true;
-    ui.showDialog([`Ótimo, ${this.state.playerName}! E o seu Rival se chama ${this.state.rivalName}.`, PROFESSOR_LINES.mother, 'Você acordou no seu quarto, em Vila Aurora. O PC pisca no canto. A TV fala de KiboMons raros. Desça e fale com sua mãe!'], 'Professor Cedro', () => { this.save(); this.refreshHUD(); if (this.state.guided) ui.showBanner('Siga para o Sul até o Laboratório do Professor Cedro'); });
-    this.narrate(`Bem-vindo, ${this.state.playerName}! Sua jornada começa agora em Vila Aurora.`);
+  private beginAdventure() {
+    ui.showDialog([`Ótimo, ${this.state.playerName}! E o seu Rival se chama ${this.state.rivalName}.`, PROFESSOR_LINES.mother, 'Você acordou no seu quarto, na Rua Firmino Fragoso, em Madureira. O PC pisca no canto. A TV fala de KiboMons raros. Desça e fale com sua mãe!'], 'Professor Cedro', () => { this.save(); this.refreshHUD(); if (this.state.guided) ui.showBanner('Siga para o Sul até o Laboratório do Professor Cedro'); });
+    this.narrate(`Bem-vindo, ${this.state.playerName}! Sua jornada começa agora em Madureira, na Rua Firmino Fragoso.`);
   }
 
   // ---------- Mapa ----------
@@ -94,7 +104,7 @@ export class Game {
     const npcs: { x: number; y: number; color: string; label: string }[] = [];
     map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 1, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 1, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 1, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
     const first = this.state.party[0];
-    this.renderer.loadMap(map, first ? first.id : null, first ? first.id : null, npcs);
+    this.renderer.loadMap(map, first ? first.id : null, first ? first.id : null, npcs, this.state.appearance);
     this.followerPos = { x: this.state.x, y: this.state.y + 1 };
     audio.playTrack(this.state.mapId.includes('cidade') || this.state.mapId === 'vila-aurora' ? 'town' : 'route');
   }
@@ -133,7 +143,7 @@ export class Game {
     if (this.state.guided) ui.showBanner(`Objetivo: ${this.currentQuestHint()}`);
   }
   private currentQuestHint(): string {
-    if (!this.state.starterChosen) return 'Vá ao Laboratório do Professor Cedro';
+    if (!this.state.starterChosen) return 'Vá ao Laboratório do Professor Cedro, em Madureira';
     if (!this.state.rivalBeaten) return 'Vença seu Rival no laboratório';
     if (this.state.badges.length < 8) return `Siga para o Norte até a próxima cidade. Insígnias: ${this.state.badges.length}/8`;
     if (!this.state.flags.champion) return 'Atravesse a Estrada da Vitória até a Liga dos Campeões';
@@ -153,7 +163,7 @@ export class Game {
   private interact() {
     const mapId = this.state.mapId; const front = this.frontTile(); const here = this.tileAt(this.state.x, this.state.y);
     const near = (t: string) => front === t || here === t;
-    if (mapId === 'quarto' && near('P')) { this.state.potions += 2; this.state.orbes += 2; toast('Você pegou no PC: Poção x2 e KiboOrbe x2!'); audio.confirm(); this.save(); return; }
+    if (mapId === 'quarto' && near('P')) { ui.showMenu('PC do Quarto', [{ label: 'Espelho — Trocar visual', hint: 'Mude o visual do seu treinador', onSelect: () => this.openMirror() }, { label: 'Abrir o KiboCubo', hint: 'Ver, depositar, retirar e organizar seus KiboMons', onSelect: () => this.openKiboCubo() }, { label: 'Pegar itens (Poção x2, KiboOrbe x2)', hint: 'Guardados no PC', onSelect: () => { this.state.potions += 2; this.state.orbes += 2; toast('Você pegou no PC: Poção x2 e KiboOrbe x2!'); audio.confirm(); this.refreshHUD(); this.save(); } }, { label: 'Fechar', onSelect: () => undefined }]); return; }
     if (mapId === 'quarto') { ui.showDialog([PROFESSOR_LINES.mother, 'Mãe: "Seu pai deixou uma carta... brincadeira! Vai logo, o Professor está esperando!"'], 'Mãe', () => this.save()); return; }
     if (near('L')) { this.labInteract(); return; }
     if (near('C')) { this.healAtCenter(); return; }
@@ -189,29 +199,47 @@ export class Game {
   private startRivalBattle(playerId: number) {
     const rivalId = this.rivalPick(playerId);
     const enemy = makePartyMon(rivalId, 5);
-    this.startBattle({ enemy, enemyName: `${this.state.rivalName} (Rival)`, isWild: false, isTrainer: true, isRival: true, log: `${this.state.rivalName}: "Heh! Você escolheu esse? Eu fico com o mais forte! Vamos ver quem manda em Vila Aurora!"` });
+    this.startBattle({ enemy, enemyName: `${this.state.rivalName} (Rival)`, isWild: false, isTrainer: true, isRival: true, log: `${this.state.rivalName}: "Heh! Você escolheu esse? Eu fico com o mais forte! Vamos ver quem manda em Madureira!"` });
   }
   private healAtCenter() {
     this.state.party.forEach(p => { p.hp = p.maxHp; });
     audio.heal(); toast('Seus KiboMons foram curados no Centro Kibo!'); this.narrate('Seus KiboMons foram curados no Centro Kibo. Todos novinhos em folha!');
-    ui.showDialog(['Enfermeira Kibo: "Seus parceiros estão novinhos em folha! Volte sempre!"', 'Enfermeira Kibo: "Aqui no Centro Kibo a gente cuida de todos com muito carinho."'], 'Enfermeira Kibo', () => this.save());
+    ui.showDialog([PROFESSOR_LINES.nurse], 'Enfermeira Kibo', () => { this.save(); this.openKiboCubo(); });
     this.refreshHUD();
   }
   private gymInteract() {
     const gym = GYMS[this.state.badges.length] || GYMS[GYMS.length - 1];
     if (this.state.badges.includes(gym.id)) { ui.showDialog([`${gym.leader}: "Você já venceu aqui. Sua insígnia brilha como o sol!"`], gym.leader); return; }
+    if (this.state.party.length && this.state.party[0].level < gym.team[0].level - 4) {
+      toast(`Seu parceiro está fraco para este ginásio (Nv.${gym.team[0].level}). Treine na grama alta antes!`);
+    }
     ui.showDialog([`${gym.leader}: "${gym.leaderQuote}"`, `Puzzle do ginásio: ${gym.puzzle}`, `${gym.leader}: "Minha equipe é do tipo ${gym.type}. Mostre o que você tem!"`], gym.leader, () => {
-      const team = trainerTeam(gym.team);
-      this.startBattle({ enemy: team[0], enemyName: `${gym.leader} — Ginásio ${gym.city}`, isWild: false, isTrainer: true, gymId: gym.id, log: `Desafio de ginásio! ${gym.leader} enviou ${getKiboMon(team[0].id).name}!` });
+      puzzleUI.show(gymPuzzle(gym.id),
+        () => { if (!this.state.solvedPuzzles.includes(`puzzle-gym-${gym.id}`)) this.state.solvedPuzzles.push(`puzzle-gym-${gym.id}`); this.save(); this.narrate(`Você resolveu o puzzle do ginásio de ${gym.city}!`); this.startIntermediateTrainer(gym); },
+        () => { toast('Puzzle cancelado. Volte quando quiser tentar de novo!'); });
     });
     this.narrate(`Desafio de ginásio! ${gym.leader} espera por você.`);
   }
+  private startIntermediateTrainer(gym: GymDef) {
+    const city = CITIES.find(c => c.name === gym.city);
+    const wildId = city ? city.wild[0].id : gym.team[0].id;
+    ui.showDialog(['Treinador do ginásio: "Você passou do puzzle! Mas para chegar ao líder, precisa vencer a mim primeiro!"'], 'Treinador do Ginásio', () => {
+      this.startBattle({ enemy: makePartyMon(wildId, Math.max(2, gym.team[0].level - 2)), enemyName: 'Treinador do Ginásio', isWild: false, isTrainer: true, intermediateGymId: gym.id, log: 'Um treinador do ginásio quer batalhar!' });
+    });
+  }
   private eclipseBattle() {
     if (this.state.flags.eclipseBeaten) { ui.showDialog(['A Torre dos Ecos está em paz novamente. O vento canta entre as pedras.'], '—'); return; }
-    ui.showDialog([PROFESSOR_LINES.eclipse, 'Recruta Eclipse: "Nossos planos vão acordar os Guardiões Lendários! Ninguém vai nos impedir!"'], 'Recruta Eclipse', () => {
-      const enemy = makePartyMon(40, 20);
-      this.startBattle({ enemy, enemyName: 'Recruta da Equipe Eclipse', isWild: false, isTrainer: true, log: 'Um Recruta da Equipe Eclipse quer batalhar!' });
+    ui.showDialog([PROFESSOR_LINES.eclipse, 'Recruta Eclipse: "Nossos planos vão acordar os Guardiões Lendários! Ninguém vai nos impedir!"', 'Para alcançar o Recruta, resolva o puzzle da Torre dos Ecos, no Viaduto de Madureira!'], 'Recruta Eclipse', () => {
+      if (this.state.solvedPuzzles.includes('puzzle-torre')) { this.startEclipseFight(); return; }
+      const def = WORLD_PUZZLES.find(p => p.id === 'puzzle-torre')!;
+      puzzleUI.show(def,
+        () => { this.state.solvedPuzzles.push('puzzle-torre'); this.save(); this.startEclipseFight(); },
+        () => { toast('Puzzle cancelado. A Torre dos Ecos espera por você!'); });
     });
+  }
+  private startEclipseFight() {
+    const enemy = makePartyMon(40, 20);
+    this.startBattle({ enemy, enemyName: 'Recruta da Equipe Eclipse', isWild: false, isTrainer: true, log: 'Um Recruta da Equipe Eclipse quer batalhar!' });
   }
 
   // ---------- Batalha ----------
@@ -221,7 +249,7 @@ export class Game {
     if (!this.state.seen.includes(enemy.id)) this.state.seen.push(enemy.id);
     this.startBattle({ enemy, enemyName: 'KiboMon selvagem', isWild: true, isTrainer: false, log: `Um ${getKiboMon(enemy.id).name} selvagem apareceu!` });
   }
-  private startBattle(b: { enemy: PartyMon; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string }) {
+  private startBattle(b: { enemy: PartyMon; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string }) {
     if (!this.state.party[0]) return;
     this.inBattle = true; this.battle = { ...b, log: b.log };
     audio.playTrack('battle'); this.narrate(b.log);
@@ -269,23 +297,37 @@ export class Game {
     this.state.orbes--;
     if (tryCapture(this.battle.enemy)) {
       const caught = this.battle.enemy; audio.capture();
-      if (this.state.party.length < 6) this.state.party.push(caught); else this.state.box.push(caught);
+      this.state.captureStreak += 1;
+      this.state.bestStreak = Math.max(this.state.bestStreak, this.state.captureStreak);
+      if (caught.shiny) { this.state.shinyCount += 1; audio.fanfare(); toast('✨ KiboMon BRILHANTE! Raríssimo! Você é sortudo demais!'); }
+      if (this.state.captureStreak >= 3) toast(`🔥 Sequência de ${this.state.captureStreak} capturas seguidas! Você está imparável!`);
+      if (this.state.party.length < 6) { this.state.party.push(caught); this.setLog(`Capturou ${caught.shiny ? '✨ BRILHANTE ' : ''}${getKiboMon(caught.id).name}! Ele entrou para a sua equipe!`); }
+      else { caught.box = this.boxWithSpace(); this.state.box.push(caught); this.setLog(`Capturou ${caught.shiny ? '✨ BRILHANTE ' : ''}${getKiboMon(caught.id).name}! Sua equipe está cheia (6/6), então ele foi guardado no KiboCubo, na Caixa ${caught.box! + 1}. A KiboOrbe captura, o KiboCubo guarda!`); this.narrate('Sua equipe está cheia! O KiboMon novo foi guardado no KiboCubo. Abra o KiboCubo no Centro Kibo ou no PC do seu quarto.'); }
       if (!this.state.caught.includes(caught.id)) this.state.caught.push(caught.id);
-      this.setLog(`Capturou ${getKiboMon(caught.id).name}! Ele entrou para a sua equipe!`);
       this.narrate(`Você capturou ${getKiboMon(caught.id).name}!`);
       window.setTimeout(() => this.endBattle(true), 1100);
-    } else { this.setLog('A KiboOrbe balançou... balançou... e o KiboMon escapou!'); audio.hit(); }
+    } else { this.state.captureStreak = 0; this.setLog('A KiboOrbe balançou... balançou... e o KiboMon escapou!'); audio.hit(); }
     this.refreshHUD();
   }
   private tryRun() {
     if (!this.battle) return;
     if (!this.battle.isWild) { toast('Não dá para fugir de uma batalha de treinador!'); return; }
-    if (Math.random() < 0.8) { this.setLog('Você fugiu em segurança!'); window.setTimeout(() => this.endBattle(false), 600); }
+    if (Math.random() < 0.8) { this.state.captureStreak = 0; this.setLog('Você fugiu em segurança!'); window.setTimeout(() => this.endBattle(false), 600); }
     else this.setLog('Não conseguiu fugir!');
   }
   private winBattle() {
     if (!this.battle) return;
-    const b = this.battle; const player = this.state.party[0];
+    const b = this.battle;
+    if (b.intermediateGymId) {
+      const gym = GYMS.find(g => g.id === b.intermediateGymId)!;
+      this.battle = null; this.save();
+      ui.showDialog(['Treinador do ginásio: "Você é forte mesmo! Pode passar. O líder espera por você!"'], 'Treinador do Ginásio', () => {
+        const team = trainerTeam(gym.team);
+        this.startBattle({ enemy: team[0], enemyName: `${gym.leader} — Ginásio ${gym.city}`, isWild: false, isTrainer: true, gymId: gym.id, log: `Desafio de ginásio! ${gym.leader} enviou ${getKiboMon(team[0].id).name}!` });
+      });
+      return;
+    }
+    const player = this.state.party[0];
     const xp = 30 + b.enemy.level * 8; const r = gainXp(player, xp);
     this.state.money += b.isWild ? 0 : 200 + b.enemy.level * 10;
     let msg = `Vitória! ${getKiboMon(player.id).name} ganhou ${xp} de XP.`;
@@ -296,13 +338,13 @@ export class Game {
       if (b.isRival) { this.state.rivalBeaten = true; this.state.questsDone.push('q3'); this.narrate('Você venceu seu Rival! Que batalha incrível!'); ui.showDialog([`${this.state.rivalName}: "Argh! Você teve sorte dessa vez... Mas eu vou treinar e te vencer na Liga!"`, 'Professor Cedro: "Parabéns! Agora o mundo é seu. Vá para a Floresta de Musgo e siga para a Cidade Pedra!"'], this.state.rivalName, () => this.endBattle(true)); }
       else if (b.gymId) { const gym = GYMS.find(g => g.id === b.gymId)!; this.state.badges.push(gym.id); audio.badge(); this.narrate(`Você conquistou a ${gym.badge}!`); ui.showDialog([`${gym.leader}: "Incrível! Você merece a ${gym.badge}!"`, `Você recebeu a ${gym.badge}! ${gym.badgeDesc}`, `Técnica Oculta liberada: ${gym.hm}!`], gym.leader, () => this.endBattle(true)); }
       else if (b.eliteIdx !== undefined) { this.state.flags[`elite${b.eliteIdx}`] = true; this.endBattle(true); if (b.eliteIdx === 3) this.championBattle(); }
-      else if (b.isChampion) { this.state.flags.champion = true; audio.badge(); this.narrate('Você é o novo Campeão de KiboMon!'); ui.showDialog(['Campeão Álvaro: "Impossível... você é o novo Campeão!"', 'Você é o CAMPEÃO DE KIBOMON! O Hall da Fama agora tem o seu nome! Pós-jogo liberado: busque os Míticos #151 e #152!'], 'Liga dos Campeões', () => this.endBattle(true)); }
+      else if (b.isChampion) { this.state.flags.champion = true; audio.badge(); this.narrate('Você é o novo Campeão de KiboMon!'); ui.showDialog([`${CHAMPION.name}: "Impossível... você é o novo Campeão da Liga, no Maracanã!"`, 'Você é o CAMPEÃO DE KIBOMON! O Hall da Fama agora tem o seu nome! Pós-jogo liberado: busque os Míticos #151 e #152!'], 'Liga dos Campeões', () => this.endBattle(true)); }
       else if (b.enemyName.includes('Eclipse')) { this.state.flags.eclipseBeaten = true; this.state.questsDone.push('q6'); this.state.flags.flute = true; toast('Você ganhou a Flauta Mágica!'); this.endBattle(true); }
       else this.endBattle(true);
       this.refreshHUD(); this.save();
     }, 1200);
   }
-  private championBattle() { const enemy = makePartyMon(CHAMPION.team[0].id, CHAMPION.team[0].level); this.startBattle({ enemy, enemyName: 'Campeão Álvaro', isWild: false, isTrainer: true, isChampion: true, log: 'A batalha final! O Campeão Álvaro envia seu parceiro!' }); }
+  private championBattle() { const enemy = makePartyMon(CHAMPION.team[0].id, CHAMPION.team[0].level); this.startBattle({ enemy, enemyName: CHAMPION.name, isWild: false, isTrainer: true, isChampion: true, log: `A batalha final! ${CHAMPION.name} envia seu parceiro!` }); }
   private loseBattle() {
     if (!this.battle) return;
     this.state.money = Math.max(0, this.state.money - 100);
@@ -321,8 +363,11 @@ export class Game {
     if (this.inBattle) return;
     const state = this.state;
     ui.showMenu('Menu — KiboMon', [
-      { label: '📖 KiboDex', hint: `${state.caught.length}/152 capturados • ${state.seen.length} vistos`, onSelect: () => ui.showKiboDex(state) },
+      { label: '📖 KiboDex', hint: `${state.caught.length}/152 (${Math.round(state.caught.length / 152 * 100)}%) capturados • ${state.seen.length} vistos • 🔥 ${state.captureStreak} • ✨ ${state.shinyCount}`, onSelect: () => ui.showKiboDex(state) },
       { label: '🎒 Equipe e Itens', hint: `${state.party.length} parceiros • Poção x${state.potions} • KiboOrbe x${state.orbes}`, onSelect: () => this.showParty() },
+      { label: '📦 KiboCubo', hint: `${state.box.length} guardados • a KiboOrbe captura, o KiboCubo guarda`, onSelect: () => this.openKiboCubo() },
+      { label: '🎨 Trocar visual (Espelho)', hint: 'Mude o visual do seu treinador', onSelect: () => this.openMirror() },
+      { label: '🧩 Puzzles do Mundo', hint: `${state.solvedPuzzles.length} resolvidos • Torre dos Ecos, Usina de Vaz Lobo, Cavernas`, onSelect: () => this.openWorldPuzzles() },
       { label: '🗺️ Diário de Quests', hint: `${state.questsDone.length}/${QUESTS.length} missões`, onSelect: () => this.showQuests() },
       { label: '🏅 Insígnias e Técnicas Ocultas', hint: `${state.badges.length}/8 insígnias`, onSelect: () => this.showBadges() },
       { label: '🌍 Viajar (Voar)', hint: 'Cidades já visitadas', onSelect: () => this.showTravel() },
@@ -336,6 +381,53 @@ export class Game {
       { label: `🧒 Modo Guiado: ${state.guided ? 'ON' : 'OFF'}`, hint: 'Seta luminosa e dicas para crianças', onSelect: () => { state.guided = !state.guided; this.refreshHUD(); } },
       { label: '🏠 Voltar ao título', hint: 'Seu progresso é salvo', onSelect: () => { this.save(); this.state.started = false; ui.hideMenu(); this.showTitle(); } },
     ]);
+  }
+  private openMirror() {
+    showCreator({
+      initial: this.state.appearance, rivalName: this.state.rivalName, title: 'Espelho — Trocar visual',
+      onConfirm: ({ appearance, rivalName }) => { this.state.appearance = appearance; this.state.playerName = appearance.name; this.state.rivalName = rivalName; this.save(); this.loadCurrentMap(); this.refreshHUD(); toast('Visual novo! Você ficou incrível!'); },
+      narrate: (text) => this.narrate(text),
+    });
+  }
+  private boxWithSpace(): number {
+    for (let b = 0; b < 3; b++) if (this.state.box.filter(m => (m.box ?? 0) === b).length < 12) return b;
+    return 0;
+  }
+  private openKiboCubo() {
+    ui.showKiboCubo(this.state, {
+      withdraw: (boxIdx) => {
+        const mon = this.state.box[boxIdx]; if (!mon) return;
+        if (this.state.party.length < 6) { this.state.box.splice(boxIdx, 1); this.state.party.push(mon); toast(`${getKiboMon(mon.id).name} voltou para a equipe!`); this.save(); this.loadCurrentMap(); this.refreshHUD(); return; }
+        ui.showMenu('Trocar com quem?', this.state.party.map((p, i) => ({ label: `${getKiboMon(p.id).name} — Nv.${p.level}`, hint: 'Vai para o KiboCubo no lugar', onSelect: () => { const [out] = this.state.party.splice(i, 1); out.box = mon.box ?? 0; this.state.box.splice(boxIdx, 1, out); this.state.party.push(mon); toast(`Troca feita! ${getKiboMon(mon.id).name} entrou na equipe.`); this.save(); this.loadCurrentMap(); this.refreshHUD(); } })));
+      },
+      deposit: (partyIdx) => {
+        if (this.state.party.length <= 1) { toast('Você precisa de pelo menos 1 KiboMon na equipe!'); return; }
+        const [mon] = this.state.party.splice(partyIdx, 1); mon.box = this.boxWithSpace(); this.state.box.push(mon);
+        toast(`${getKiboMon(mon.id).name} foi guardado no KiboCubo, na Caixa ${mon.box + 1}!`); this.save(); this.loadCurrentMap(); this.refreshHUD();
+      },
+      release: (boxIdx) => {
+        const mon = this.state.box[boxIdx]; if (!mon) return;
+        ui.showMenu(`Soltar ${getKiboMon(mon.id).name}?`, [
+          { label: 'Sim, soltar na natureza', hint: 'Ele volta para o mato. Não dá para desfazer!', onSelect: () => { this.state.box.splice(boxIdx, 1); toast(`${getKiboMon(mon.id).name} voltou para a natureza. Até mais!`); this.save(); this.refreshHUD(); } },
+          { label: 'Não, manter guardado', hint: 'Voltar ao KiboCubo', onSelect: () => this.openKiboCubo() },
+        ]);
+      },
+    });
+  }
+  private openWorldPuzzles() {
+    const items = WORLD_PUZZLES.map(def => ({ label: `${this.state.solvedPuzzles.includes(def.id) ? '✅' : '⭕'} ${def.title}`, hint: def.desc, onSelect: () => {
+      puzzleUI.show(def,
+        () => { if (!this.state.solvedPuzzles.includes(def.id)) this.state.solvedPuzzles.push(def.id); if (def.questId) this.completeQuest(def.questId, def.reward); this.state.orbes += 2; this.save(); this.refreshHUD(); },
+        () => { toast('Puzzle cancelado. Volte quando quiser!'); });
+    } }));
+    ui.showMenu('Puzzles do Mundo', items);
+  }
+  private completeQuest(id: string, rewardText?: string) {
+    if (this.state.questsDone.includes(id)) return;
+    this.state.questsDone.push(id);
+    const q = QUESTS.find(x => x.id === id);
+    toast(`Missão cumprida: ${q ? q.title : id}!${rewardText ? ` ${rewardText}` : ''}`);
+    this.narrate(`Missão cumprida: ${q ? q.title : id}!`);
   }
   private showParty() {
     const items = this.state.party.map((p, i) => { const d = getKiboMon(p.id); return { label: `${d.name} — Nv.${p.level} • HP ${p.hp}/${p.maxHp}`, hint: `${d.types.join('/')} • Golpes: ${movesFor(p).join(', ')}`, onSelect: () => { if (i !== 0) { const [m] = this.state.party.splice(i, 1); this.state.party.unshift(m); toast(`${d.name} agora lidera a equipe!`); this.loadCurrentMap(); this.refreshHUD(); } } }; });
@@ -375,7 +467,7 @@ export class Game {
   }
   private importSaveFlow() {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
-    inp.onchange = async () => { const f = inp.files?.[0]; if (!f) return; try { const s = await importSave(f); this.state = s; this.state.started = true; this.afterLoad(); toast('Save importado!'); } catch { toast('Arquivo de save inválido.'); } };
+    inp.onchange = async () => { const f = inp.files?.[0]; if (!f) return; try { const s = await importSave(f); this.state = migrateState(s); this.state.started = true; this.afterLoad(); toast('Save importado!'); } catch { toast('Arquivo de save inválido.'); } };
     inp.click();
   }
 }
