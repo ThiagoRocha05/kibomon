@@ -185,6 +185,64 @@ export function groundTexture(b: Biome, seed: number): HTMLCanvasElement {
   }
   return c;
 }
+/** Textura de chão do mapa INTEIRO (sem repetição por tile): ruído em
+ * coordenadas de mundo, como o Luzaria faz no tiles.js. v5: a textura 128x128
+ * repetida a cada 4 tiles deixava o chão com padrão visível; agora cada mapa
+ * tem sua textura própria, com tufos/flores espalhados pelo mundo. */
+export function groundTextureWorld(b: Biome, seed: number, w: number, h: number): HTMLCanvasElement {
+  const S = 16; // pixels por tile
+  const W = w * S, H = h * S;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d')!;
+  const img = x.createImageData(W, H);
+  const cols = b.ground.map((hh) => { const m = hh.match(/\w\w/g)!; return [parseInt(m[0], 16), parseInt(m[1], 16), parseInt(m[2], 16)]; });
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const n = vnoise(px, py, 18 * S / 16, seed) * 0.65 + vnoise(px, py, 6 * S / 16, seed + 7) * 0.35;
+    const idx = n < 0.35 ? 0 : n < 0.55 ? 1 : n < 0.8 ? 2 : 3;
+    let col = cols[idx];
+    const bay = BAYER[(py & 3) * 4 + (px & 3)];
+    if (bay > 0.02 && idx < 3) { const c2 = cols[idx + 1]; col = [Math.round(col[0] + (c2[0] - col[0]) * 0.5), Math.round(col[1] + (c2[1] - col[1]) * 0.5), Math.round(col[2] + (c2[2] - col[2]) * 0.5)]; }
+    const o = (py * W + px) * 4;
+    img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  // tufos, pedrinhas e florzinhas espalhados pelo mapa inteiro
+  const spots = w * h * 2;
+  for (let i = 0; i < spots; i++) {
+    const gx = Math.floor(hash2(i, 3, seed) * (W - 8)) + 2;
+    const gy = Math.floor(hash2(i, 9, seed) * (H - 8)) + 2;
+    const kind = hash2(i, 5, seed);
+    if (kind < 0.45) {
+      x.fillStyle = b.ground[3]; x.fillRect(gx, gy, 1, 3); x.fillRect(gx + 2, gy + 1, 1, 2);
+      x.fillStyle = b.ground[0]; x.fillRect(gx + 1, gy + 2, 1, 2);
+    } else if (kind < 0.75) {
+      x.fillStyle = b.cliff[2]; x.fillRect(gx, gy, 3, 2); x.fillStyle = b.cliff[1]; x.fillRect(gx, gy + 1, 3, 1);
+    } else {
+      const f = b.flower[i % b.flower.length];
+      x.fillStyle = f; x.fillRect(gx + 1, gy, 2, 2); x.fillStyle = '#ffffff'; x.fillRect(gx + 1, gy, 1, 1);
+      x.fillStyle = b.ground[0]; x.fillRect(gx + 1, gy + 2, 1, 2);
+    }
+  }
+  return c;
+}
+/** Textura de caminho de areia 64x64 (referência 2: rota de areia). */
+export function sandTexture(b: Biome): HTMLCanvasElement {
+  const S = 64;
+  const c = document.createElement('canvas'); c.width = S; c.height = S;
+  const x = c.getContext('2d')!;
+  x.fillStyle = b.path[2]; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 90; i++) {
+    const sx = Math.floor(hash2(i, 1, 31) * S), sy = Math.floor(hash2(i, 2, 31) * S);
+    x.fillStyle = i % 3 === 0 ? b.path[3] : i % 3 === 1 ? b.path[1] : b.path[0];
+    x.fillRect(sx, sy, 2, 2);
+  }
+  // pegadas claras no caminho
+  for (let i = 0; i < 8; i++) {
+    const sx = 6 + i * 7, sy = 8 + (i % 2) * 40;
+    x.fillStyle = b.path[3]; x.fillRect(sx, sy, 4, 2);
+  }
+  return c;
+}
 /** Textura de água 64x64 com ondas claras, animada por offset. */
 export function waterTexture(b: Biome): HTMLCanvasElement {
   const S = 64;
