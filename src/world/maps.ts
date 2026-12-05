@@ -2,11 +2,11 @@
 import type { MapDef } from '../engine/renderer';
 export const MAPS: Record<string, MapDef> = {
   'quarto': {
-    id: 'quarto', name: 'Quarto — Vila Aurora', w: 10, h: 8, ground: 0x7ec850,
+    id: 'quarto', name: 'Quarto — Rua Firmino Fragoso, Madureira', w: 10, h: 8, ground: 0x7ec850,
     rows: ['##########', '#...P....#', '#........#', '#..F.....#', '#........#', '#...H....#', '#........#', '####D#####'],
   },
   'vila-aurora': {
-    id: 'vila-aurora', name: 'Vila Aurora', w: 20, h: 14, ground: 0x7ec850,
+    id: 'vila-aurora', name: 'Madureira — Rua Firmino Fragoso', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '####################',
       '#T...H.....L....T..#',
@@ -25,7 +25,7 @@ export const MAPS: Record<string, MapDef> = {
     ],
   },
   'rota-1': {
-    id: 'rota-1', name: 'Rota 1 — Floresta de Musgo', w: 20, h: 14, ground: 0x7ec850,
+    id: 'rota-1', name: 'Rota do Parque — Floresta de Musgo de Madureira', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#T.g.g....T....g...#',
@@ -44,7 +44,7 @@ export const MAPS: Record<string, MapDef> = {
     ],
   },
   'cidade-pedra': {
-    id: 'cidade-pedra', name: 'Cidade Pedra', w: 20, h: 14, ground: 0x7ec850,
+    id: 'cidade-pedra', name: 'Cascadura — Cidade Pedra', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#..H....G......H...#',
@@ -63,23 +63,23 @@ export const MAPS: Record<string, MapDef> = {
     ],
   },
   'cidade-cascata': {
-    id: 'cidade-cascata', name: 'Cidade Cascata', w: 20, h: 14, ground: 0x7ec850,
+    id: 'cidade-cascata', name: 'Parque Madureira — Cidade Cascata', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########', '#..H....G...w.w...#', '#..........w.w.....#', '#..C....B.B...H...#', '#.......w.w........#', '#.T.....w.w...T....#', '#..................#', '#..F....w.w....F...#', '#..................#', '#..H...........H...#', '#..................#', '#.T...........T....#', '#....F........F....#', '#########D##########',
     ],
   },
   'torre-ecos': {
-    id: 'torre-ecos', name: 'Torre dos Ecos', w: 16, h: 12, ground: 0x7ec850,
+    id: 'torre-ecos', name: 'Torre dos Ecos — Viaduto de Madureira', w: 16, h: 12, ground: 0x7ec850,
     rows: ['################', '#..E..........#', '#..............#', '#..#..#..#.....#', '#..............#', '#.....E........#', '#..............#', '#..#....#..#...#', '#..............#', '#......E.......#', '#..F........F..#', '#######D########'],
   },
   'estrada-vitoria': {
-    id: 'estrada-vitoria', name: 'Estrada da Vitória', w: 20, h: 14, ground: 0x7ec850,
+    id: 'estrada-vitoria', name: 'Estrada do Portela — Estrada da Vitória', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########', '#..#....#...#.....#', '#..................#', '#.#..g..#..#..g...#', '#..................#', '#..#....#....#....#', '#..................#', '#.g....#..g....#..#', '#..................#', '#..#....#....#....#', '#..................#', '#.T...........T....#', '#....F........F....#', '#########D##########',
     ],
   },
   'liga': {
-    id: 'liga', name: 'Liga dos Campeões', w: 16, h: 12, ground: 0x7ec850,
+    id: 'liga', name: 'Liga dos Campeões — Maracanã', w: 16, h: 12, ground: 0x7ec850,
     rows: ['################', '#......G.......#', '#..............#', '#..F..........F.#', '#..............#', '#......E.......#', '#..............#', '#..F..........F.#', '#..............#', '#......H.......#', '#..............#', '#######D########'],
   },
 };
