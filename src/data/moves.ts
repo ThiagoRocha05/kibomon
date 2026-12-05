@@ -81,6 +81,16 @@ export const MOVES: Record<string, MoveDef> = {
 };
 export function getMove(name: string): MoveDef { return MOVES[name] || MOVES['Investida']; }
 
+/** PP máximo de um golpe (referência 3, batalha DS): golpe forte tem pouco PP, golpe fraco tem muito. */
+export function maxPP(moveName: string): number {
+  const p = getMove(moveName).power;
+  if (p === 0) return 20;
+  if (p <= 40) return 30;
+  if (p <= 60) return 25;
+  if (p <= 90) return 15;
+  return 10;
+}
+
 // Tabela de efetividade simplificada (atacante -> defensor -> multiplicador)
 export const TYPE_CHART: Record<string, Record<string, number>> = {
   Planta: { Água: 2, Terra: 2, Rocha: 2, Fogo: 0.5, Planta: 0.5, Voador: 0.5, Venenoso: 0.5, Inseto: 0.5, Dragão: 0.5, Metálico: 0.5 },
