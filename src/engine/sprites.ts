@@ -75,6 +75,53 @@ export function makeTrainerSprite(color: string, size = 96): string {
   d(6, 12, 2, 2, '#1f2937'); d(8, 12, 2, 2, '#1f2937');
   return canvas.toDataURL('image/png');
 }
+// Sprite do jogador criado na tela de criação de personagem (Espelho do Treinador).
+// Usa gênero, penteado, cor do cabelo, pele, olhos, roupa e cor da roupa escolhidos.
+import type { Appearance } from '../data/customization';
+const playerCache = new Map<string, string>();
+export function makePlayerSprite(a: Appearance, size = 96): string {
+  const key = JSON.stringify(a) + '-' + size;
+  const hit = playerCache.get(key);
+  if (hit) return hit;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const px = size / 16;
+  const d = (x: number, y: number, w: number, h: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x * px), Math.round(y * px), Math.max(1, Math.round(w * px)), Math.max(1, Math.round(h * px))); };
+  const dark = '#111827';
+  d(4, 14, 8, 1, 'rgba(0,0,0,0.25)');
+  // pernas e sapatos
+  d(6, 12, 2, 2, dark); d(8, 12, 2, 2, dark);
+  // corpo / roupa
+  d(5, 7, 6, 5, a.outfitColor);
+  d(5, 7, 6, 1, '#ffffff');
+  if (a.outfit === 4) { d(4, 8, 1, 4, a.outfitColor); d(11, 8, 1, 4, a.outfitColor); } // capa de herói
+  if (a.outfit === 5) { d(7, 8, 2, 3, '#ffffff'); } // jaleco
+  if (a.outfit === 3) { d(6, 8, 4, 1, '#facc15'); } // estrela pop
+  // braços
+  d(4, 8, 1, 3, a.skin); d(11, 8, 1, 3, a.skin);
+  // cabeça
+  d(6, 3, 4, 4, a.skin);
+  // olhos
+  d(6, 4, 1, 1, a.eyeColor); d(9, 4, 1, 1, a.eyeColor);
+  d(7, 6, 2, 1, '#b45309');
+  // cabelo por penteado
+  const h = a.hairColor;
+  if (a.hairStyle === 0) { d(5, 1, 2, 2, h); d(7, 0, 2, 2, h); d(9, 1, 2, 2, h); d(5, 2, 6, 1, h); }
+  else if (a.hairStyle === 1) { d(5, 2, 6, 2, h); }
+  else if (a.hairStyle === 2) { d(4, 2, 2, 3, h); d(10, 2, 2, 3, h); d(5, 2, 6, 1, h); }
+  else if (a.hairStyle === 3) { d(5, 2, 6, 1, h); d(10, 3, 2, 3, h); }
+  else if (a.hairStyle === 4) { d(5, 2, 6, 2, h); d(4, 3, 1, 2, h); d(11, 3, 1, 2, h); d(6, 1, 4, 1, h); }
+  else if (a.hairStyle === 5) { d(7, 0, 2, 3, h); d(5, 2, 6, 1, h); }
+  else { d(5, 2, 6, 1, h); d(4, 3, 1, 4, h); d(11, 3, 1, 4, h); }
+  // detalhe do gênero: laço para menina
+  if (a.gender === 'menina') { d(9, 2, 2, 1, '#ec4899'); }
+  const url = canvas.toDataURL('image/png');
+  playerCache.set(key, url);
+  return url;
+}
+
 export function kiboOrbeSprite(size = 96): string {
   const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
   const ctx = canvas.getContext('2d')!;
