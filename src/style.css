@@ -70,3 +70,25 @@ html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: 
 #toast { position: absolute; bottom: 190px; left: 50%; transform: translateX(-50%); background: #0f172a; border: 2px solid #facc15; color: #fef3c7; padding: 10px 16px; border-radius: 999px; opacity: 0; transition: opacity .3s; z-index: 45; pointer-events: none; max-width: 92vw; text-align: center; }
 #toast.show { opacity: 1; }
 @media (max-width: 700px) { #touch { display: flex; } .hud-sub { display: none; } .title-logo { font-size: 38px; } #dialog { bottom: 170px; } }
+
+/* Criador de personagem (Espelho do Treinador) e puzzles */
+.creator-card { max-width: 560px; }
+.creator-preview { display: flex; justify-content: center; padding: 8px; }
+.creator-preview img { image-rendering: pixelated; width: 160px; height: 160px; border: 3px solid #a3e635; border-radius: 12px; background: linear-gradient(180deg, #0f172a, #1e3a5f); }
+.creator-name { display: flex; gap: 8px; margin: 8px 0; }
+.creator-name input { flex: 1; padding: 10px; font-size: 16px; border-radius: 8px; border: 2px solid #a3e635; }
+.creator-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.creator-row .choice-btn { padding: 8px 12px; font-size: 15px; border-radius: 10px; border: 2px solid #cbd5e1; background: #f8fafc; cursor: pointer; }
+.creator-row .choice-btn.sel { border-color: #16a34a; background: #dcfce7; font-weight: bold; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #94a3b8; cursor: pointer; padding: 0; }
+.swatch.sel { box-shadow: 0 0 0 3px #16a34a; }
+.creator-label { font-weight: bold; margin-top: 10px; }
+.puzzle-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0; }
+.puzzle-cell { aspect-ratio: 1; font-size: 22px; border-radius: 10px; border: 2px solid #cbd5e1; background: #f8fafc; cursor: pointer; }
+.puzzle-cell.on { background: #fde047; border-color: #eab308; }
+.puzzle-cell.target { background: #bbf7d0; }
+.puzzle-cell.wall { background: #475569; color: #fff; }
+.puzzle-cell.player { background: #a3e635; }
+.puzzle-cell.goal { background: #f472b6; }
+.puzzle-cell.lava { background: #dc2626; color: #fff; }
+.puzzle-cell.path { background: #f8fafc; }
