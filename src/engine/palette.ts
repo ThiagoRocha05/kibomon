@@ -162,8 +162,8 @@ export function groundTexture(b: Biome, seed: number): HTMLCanvasElement {
     img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
   }
   x.putImageData(img, 0, 0);
-  // tufos, pedrinhas e florzinhas
-  for (let i = 0; i < 46; i++) {
+  // tufos, pedrinhas e florzinhas (assado uma vez por mapa, sem custo por quadro)
+  for (let i = 0; i < 64; i++) {
     const gx = Math.floor(hash2(i, 3, seed) * (S - 8)) + 2;
     const gy = Math.floor(hash2(i, 9, seed) * (S - 8)) + 2;
     const kind = hash2(i, 5, seed);
@@ -177,6 +177,11 @@ export function groundTexture(b: Biome, seed: number): HTMLCanvasElement {
       x.fillStyle = f; x.fillRect(gx + 1, gy, 2, 2); x.fillStyle = '#ffffff'; x.fillRect(gx + 1, gy, 1, 1);
       x.fillStyle = b.ground[0]; x.fillRect(gx + 1, gy + 2, 1, 2);
     }
+  }
+  // pontinhos escuros de textura, para o chão nunca parecer chapado
+  for (let i = 0; i < 40; i++) {
+    const gx = Math.floor(hash2(i, 21, seed) * S), gy = Math.floor(hash2(i, 23, seed) * S);
+    x.fillStyle = b.ground[0]; x.fillRect(gx, gy, 1, 1);
   }
   return c;
 }
@@ -208,6 +213,9 @@ export function stoneTexture(b: Biome): HTMLCanvasElement {
     x.fillStyle = n < 0.5 ? b.cliff[2] : b.cliff[0];
     x.fillRect(px * 16 + 1, py * 16 + 1, 14, 14);
     x.fillStyle = b.cliff[3]; x.fillRect(px * 16 + 1, py * 16 + 14, 14, 1);
+    // brilho no topo do bloco e rachadura escura vertical
+    x.fillStyle = b.cliff[3]; x.fillRect(px * 16 + 1, py * 16 + 1, 14, 1);
+    if (n < 0.35) { x.fillStyle = b.cliff[3]; x.fillRect(px * 16 + 5 + Math.floor(n * 20) % 6, py * 16 + 3, 1, 8); }
   }
   return c;
 }
