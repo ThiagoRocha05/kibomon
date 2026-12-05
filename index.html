@@ -6,8 +6,25 @@
     <title>KiboMon: A Jornada dos Guardiões</title>
     <meta name="description" content="KiboMon: A Jornada dos Guardiões. Aventura 2.5D 100% no navegador, com 152 criaturas originais, 8 ginásios, Equipe Eclipse e a Liga dos Campeões." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23a3e635'/><circle cx='50' cy='50' r='46' fill='none' stroke='%230f172a' stroke-width='6'/><rect x='4' y='46' width='92' height='8' fill='%230f172a'/><circle cx='50' cy='50' r='14' fill='white' stroke='%230f172a' stroke-width='6'/></svg>" />
+    <style>
+      /* Tela de loading imediata (antes do CSS/JS carregarem): nunca mais branco */
+      #loading{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(180deg,#5aa8f0 0%,#a8d8a0 55%,#4a9a3c 100%);color:#0f172a;font-family:'Trebuchet MS',Verdana,sans-serif;transition:opacity .6s}
+      #loading.done{opacity:0;pointer-events:none}
+      #loading .ld-logo{font-size:52px;font-weight:900;color:#a3e635;text-shadow:3px 3px 0 #0f172a,6px 6px 0 rgba(103,232,249,.7);letter-spacing:2px}
+      #loading .ld-sub{color:#fff;font-weight:700;font-size:18px;text-shadow:1px 1px 0 #0f172a}
+      #loading .ld-bar{width:min(280px,70vw);height:14px;border:3px solid #0f172a;border-radius:999px;background:#fff;overflow:hidden}
+      #loading .ld-fill{height:100%;width:40%;border-radius:999px;background:linear-gradient(90deg,#a3e635,#67e8f9);animation:ld 1.2s ease-in-out infinite alternate}
+      @keyframes ld{from{width:18%}to{width:92%}}
+      #loading .ld-tip{color:#fff;font-size:13px;text-shadow:1px 1px 0 #0f172a}
+    </style>
   </head>
   <body>
+    <div id="loading">
+      <div class="ld-logo">KiboMon</div>
+      <div class="ld-sub">A Jornada dos Guardiões</div>
+      <div class="ld-bar"><div class="ld-fill"></div></div>
+      <div class="ld-tip">Carregando Madureira... 🌿</div>
+    </div>
     <div id="app">
       <canvas id="game-canvas"></canvas>
       <div id="hud"></div>
