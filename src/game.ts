@@ -61,6 +61,8 @@ export class Game {
   // ---------- Título / intro ----------
   showTitle() {
     audio.playTrack('town');
+    // cenário 3D de Madureira ao fundo do título, câmera lenta
+    try { this.renderer.loadTitleBackdrop(MAPS['vila-aurora']); } catch { /* sem WebGL, o título DOM continua */ }
     ui.showTitle(this.state, hasSave(), {
       onNew: () => this.newGame(),
       onContinue: () => { const s = loadGame(); if (s) { this.state = migrateState(s); this.afterLoad(); } },
