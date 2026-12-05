@@ -30,7 +30,7 @@ export class UI {
     m.querySelectorAll('.menu-item').forEach((b) => b.addEventListener('click', () => { const i = Number((b as HTMLElement).dataset.i); this.hideMenu(); items[i].onSelect(); }));
     m.querySelector('.menu-close')?.addEventListener('click', () => this.hideMenu());
   }
-  hideMenu() { el('menu').classList.remove('show'); }
+  hideMenu() { el('menu').classList.remove('show'); el('menu').classList.remove('title-menu'); }
   isMenuOpen(): boolean { return el('menu').classList.contains('show'); }
   isDialogOpen(): boolean { return el('dialog').classList.contains('show'); }
   isBattleOpen(): boolean { return el('battle').classList.contains('show'); }
@@ -70,22 +70,27 @@ export class UI {
   }
 
   showTitle(state: GameState, hasSave: boolean, cbs: { onNew: () => void; onContinue: () => void; onToggleGuided: () => void; onToggleNarration: () => void }) {
-    const m = el('menu'); m.classList.add('show');
+    const m = el('menu'); m.classList.add('show'); m.classList.add('title-menu');
     m.innerHTML = `<div class="menu-card title-card">
       <div class="title-logo">KiboMon</div>
       <div class="title-sub">A Jornada dos Guardiões</div>
-      <img class="title-mascot" src="${sprite(1, 'front')}" alt="Folhinho, mascote de KiboMon" />
+      <div class="title-mascots">
+        <img class="title-mascot" src="${sprite(4, 'front')}" alt="Brasinha" />
+        <img class="title-mascot main" src="${sprite(1, 'front')}" alt="Folhinho, mascote de KiboMon" />
+        <img class="title-mascot" src="${sprite(7, 'front')}" alt="Aguinho" />
+      </div>
       <p class="title-text">Uma aventura 100% original: 152 KiboMons, 8 ginásios, a Equipe Eclipse e a Liga dos Campeões. Pronto para virar lenda?</p>
       <div class="title-toggles">
         <button id="tg-guided" class="hud-btn">Modo Guiado (Crianças): ${state.guided ? 'ON' : 'OFF'}</button>
         <button id="tg-narr" class="hud-btn">Narração: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}</button>
       </div>
       <div class="menu-items">
-        <button class="menu-item" id="btn-new">▶ Novo Jogo</button>
+        <button class="menu-item title-cta" id="btn-new">▶ Novo Jogo</button>
         ${hasSave ? '<button class="menu-item" id="btn-continue">↻ Continuar aventura</button>' : ''}
         <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (152)</button>
       </div>
       <p class="title-foot">WASD / Setas para andar • Z / Enter confirma • X / Esc cancela • M abre o menu</p>
+      <p class="title-foot">Madureira, Rio de Janeiro • Rua Firmino Fragoso</p>
     </div>`;
     (document.getElementById('btn-new') as HTMLButtonElement).onclick = () => { this.hideMenu(); cbs.onNew(); };
     document.getElementById('btn-continue')?.addEventListener('click', () => { this.hideMenu(); cbs.onContinue(); });
