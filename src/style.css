@@ -48,7 +48,7 @@ html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: 
 .battle-card { background: #1e293b; border: 3px solid #f97316; border-radius: 18px; padding: 16px; width: min(720px, 96vw); }
 .battle-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .b-enemy, .b-player { display: flex; gap: 10px; align-items: center; }
-.b-enemy img, .b-player img { width: 96px; height: 96px; image-rendering: pixelated; background: #0f172a; border-radius: 12px; border: 2px solid #334155; }
+.b-enemy img, .b-player img { width: 160px; height: 160px; image-rendering: pixelated; background: #0f172a; border-radius: 12px; border: 2px solid #334155; }
 .hpbar { width: 170px; height: 12px; background: #334155; border-radius: 999px; overflow: hidden; margin: 4px 0; }
 .hpbar i { display: block; height: 100%; background: #22c55e; transition: width .3s; }
 .battle-log { background: #0f172a; border-radius: 10px; padding: 10px; margin: 10px 0; min-height: 44px; line-height: 1.45; }
@@ -115,3 +115,53 @@ html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: 
 .puzzle-cell.goal { background: #f472b6; }
 .puzzle-cell.lava { background: #dc2626; color: #fff; }
 .puzzle-cell.path { background: #f8fafc; }
+
+/* ---- Arena de batalha v4 (D4): sprites grandes, HP em balão, 4 ações 2x2 ---- */
+.battle-context { display: inline-block; background: #0f172a; border: 2px solid #f97316; color: #fdba74; font-weight: 900; border-radius: 999px; padding: 6px 14px; margin-bottom: 10px; font-size: 14px; }
+.battle-arena { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 6px 4px 2px; }
+.b-side { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.b-player-side { order: 1; }
+.b-enemy-side { order: 2; }
+.b-sprite-player { width: 176px; height: 176px; image-rendering: pixelated; background: radial-gradient(circle at 50% 80%, #14532d, #0f172a 75%); border-radius: 12px; border: 2px solid #334155; box-shadow: 0 8px 16px rgba(0,0,0,.5); }
+.b-sprite-enemy { width: 160px; height: 160px; image-rendering: pixelated; background: radial-gradient(circle at 50% 80%, #7c2d12, #0f172a 75%); border-radius: 12px; border: 2px solid #334155; box-shadow: 0 8px 16px rgba(0,0,0,.5); }
+.hp-balloon { position: relative; background: #ffffff; color: #0f172a; border: 3px solid #0f172a; border-radius: 12px; padding: 8px 12px; min-width: 190px; text-align: left; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.hp-balloon::after { content: ''; position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); border: 9px solid transparent; border-top-color: #0f172a; border-bottom: 0; }
+.hp-balloon b { font-size: 17px; }
+.hp-balloon small { color: #334155; font-weight: 700; font-size: 14px; }
+.hp-balloon .hpbar { width: 100%; height: 14px; background: #e2e8f0; margin: 5px 0 3px; }
+.hp-balloon .hpbar i { transition: width .5s; }
+.battle-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.action-btn { min-height: 64px; border-radius: 14px; border: 3px solid rgba(255,255,255,.25); color: #fff; font-size: 18px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,.4); }
+.action-btn:disabled { opacity: .45; cursor: not-allowed; }
+.act-fight { background: linear-gradient(180deg, #ef4444, #b91c1c); }
+.act-team { background: linear-gradient(180deg, #22c55e, #15803d); }
+.act-items { background: linear-gradient(180deg, #f97316, #c2410c); }
+.act-run { background: linear-gradient(180deg, #0ea5e9, #0369a1); }
+.capture-btn { width: 100%; margin-top: 10px; min-height: 60px; border-radius: 14px; border: 3px solid #ecfccb; background: linear-gradient(180deg, #bef264, #65a30d); color: #0f172a; font-size: 18px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 0 #3f6212; }
+.capture-btn:disabled { opacity: .55; cursor: not-allowed; background: linear-gradient(180deg, #475569, #334155); color: #e2e8f0; border-color: #64748b; box-shadow: none; font-size: 15px; }
+.capture-hot { animation: cap-pulse 1s ease-in-out infinite; }
+@keyframes cap-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); box-shadow: 0 0 18px rgba(163,230,53,.8); } }
+.battle-back { margin-top: 10px; background: transparent; color: #f8fafc; border: 2px solid #64748b; border-radius: 10px; padding: 10px 16px; cursor: pointer; font-weight: 700; font-size: 15px; }
+.team-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.team-row { display: flex; gap: 10px; align-items: center; background: #0f172a; color: #f8fafc; border: 2px solid #67e8f9; border-radius: 12px; padding: 10px; cursor: pointer; font-size: 15px; text-align: left; }
+.team-row:disabled { opacity: .5; cursor: not-allowed; }
+.team-row img { width: 40px; height: 40px; image-rendering: pixelated; }
+.team-row .hpbar { flex: 1; height: 12px; }
+.team-row small { color: #cbd5e1; font-weight: 700; }
+.kibocubo-warn { background: #451a03; border: 2px solid #f59e0b; color: #fde68a; border-radius: 10px; padding: 8px 10px; font-weight: 700; }
+@media (max-width: 700px) { .b-sprite-player, .b-sprite-enemy { width: 120px; height: 120px; } .action-btn { min-height: 56px; font-size: 16px; } .hp-balloon { min-width: 150px; } }
+
+/* ---- Arena por bioma v4 (D4, versão barata em CSS; arena 3D fica para a v5) ---- */
+.battle-card.arena-floresta { background: linear-gradient(180deg, #2e6040, #1c3d32); border-color: #a3e635; }
+.battle-card.arena-pedra { background: linear-gradient(180deg, #5a5440, #3a352c); border-color: #d8d0c0; }
+.battle-card.arena-agua { background: linear-gradient(180deg, #1e5a8a, #123a5a); border-color: #4ac0e8; }
+.battle-card.arena-noite { background: linear-gradient(180deg, #2a2a5a, #14142e); border-color: #8ae8ff; }
+.battle-card.arena-sertao { background: linear-gradient(180deg, #a85430, #6a3418); border-color: #f0b878; }
+
+/* ---- Vinheta de diorama (v4): profundidade barata, custo zero por quadro ---- */
+#app::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse at center, transparent 62%, rgba(2,6,23,0.22) 100%); }
+
+/* ---- Mascotes do título com bob dessincronizado (v4) ---- */
+.title-mascot:nth-child(1) { animation-delay: 0s; }
+.title-mascot:nth-child(2) { animation-delay: 0.35s; }
+.title-mascot:nth-child(3) { animation-delay: 0.7s; }
