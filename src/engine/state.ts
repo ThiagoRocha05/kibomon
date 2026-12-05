@@ -49,6 +49,23 @@ export function migrateState(s: Partial<GameState>): GameState {
   merged.solvedPuzzles = s.solvedPuzzles ?? [];
   merged.questsDone = s.questsDone ?? [];
   merged.flags = s.flags ?? {};
-  merged.box = s.box ?? [];
+  // sanitização por item: save antigo ou com dado estranho não quebra o jogo
+  merged.party = Array.isArray(s.party) ? s.party.filter((m): m is PartyMon => !!m && typeof m === 'object').map(sanitizeMon) : [];
+  merged.box = Array.isArray(s.box) ? s.box.filter((m): m is PartyMon => !!m && typeof m === 'object').map(sanitizeMon) : [];
+  merged.badges = Array.isArray(s.badges) ? s.badges.filter(n => typeof n === 'number') : [];
+  merged.seen = Array.isArray(s.seen) ? s.seen.filter(n => typeof n === 'number' && n >= 1 && n <= 152) : [];
+  merged.caught = Array.isArray(s.caught) ? s.caught.filter(n => typeof n === 'number' && n >= 1 && n <= 152) : [];
+  merged.mapId = typeof s.mapId === 'string' && s.mapId ? s.mapId : 'quarto';
+  merged.x = typeof s.x === 'number' ? s.x : 5;
+  merged.y = typeof s.y === 'number' ? s.y : 5;
   return merged;
+}
+/** Um KiboMon do save com valores fora da faixa volta para valores seguros. */
+function sanitizeMon(m: PartyMon): PartyMon {
+  const id = Number.isInteger(m.id) && m.id >= 1 && m.id <= 152 ? m.id : 1;
+  const level = typeof m.level === 'number' && m.level >= 1 ? Math.floor(m.level) : 1;
+  const maxHp = typeof m.maxHp === 'number' && m.maxHp >= 1 ? Math.floor(m.maxHp) : 10;
+  const hp = typeof m.hp === 'number' ? Math.max(0, Math.min(maxHp, Math.floor(m.hp))) : maxHp;
+  const xp = typeof m.xp === 'number' && m.xp >= 0 ? Math.floor(m.xp) : 0;
+  return { ...m, id, level, maxHp, hp, xp, box: typeof m.box === 'number' ? m.box : undefined, shiny: !!m.shiny };
 }
