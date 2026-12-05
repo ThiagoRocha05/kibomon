@@ -1,54 +1,83 @@
 // Mundo de KiboMon: cidades, ginásios, líderes, quests e história. Tudo original.
+// Geografia leve e estilizada: a jornada começa em Madureira, na Rua Firmino Fragoso,
+// passa por Oswaldo Cruz e Méier, e depois viaja pelo Brasil: São Paulo, Minas Gerais,
+// Nordeste e Rio Grande do Sul, até a Liga no Maracanã. Os ids e a estrutura não mudam.
 export interface GymDef { id: number; city: string; leader: string; type: string; badge: string; badgeDesc: string; hm: string; team: { id: number; level: number }[]; puzzle: string; leaderQuote: string; }
 export interface CityDef { id: string; name: string; desc: string; hint: string; wild: { id: number; min: number; max: number }[]; }
 export interface QuestDef { id: string; title: string; desc: string; reward: string; main: boolean; done: boolean; }
 
 export const CITIES: CityDef[] = [
-  { id: 'vila-aurora', name: 'Vila Aurora', desc: 'Uma vila pacata onde tudo começa. O cheiro de pão da mãe e o canto dos KiboMons ao amanhecer.', hint: 'Fale com sua mãe e vá ao Laboratório do Professor Cedro.', wild: [{ id: 10, min: 2, max: 4 }, { id: 13, min: 2, max: 3 }] },
-  { id: 'cidade-pedra', name: 'Cidade Pedra', desc: 'Casas de pedra e um ginásio esculpido na montanha.', hint: 'Desafie o Ginásio de Rocha e corte os arbustos do caminho.', wild: [{ id: 16, min: 5, max: 7 }, { id: 19, min: 5, max: 8 }] },
-  { id: 'cidade-cascata', name: 'Cidade Cascata', desc: 'Uma cidade cortada por cachoeiras cristalinas.', hint: 'O Líder de Água espera atrás das quedas.', wild: [{ id: 22, min: 8, max: 11 }, { id: 25, min: 8, max: 10 }] },
-  { id: 'cidade-relampago', name: 'Cidade Relâmpago', desc: 'Luzes neon, fios por todo lado e um ginásio que zune.', hint: 'Cuidado com os pisos elétricos do ginásio.', wild: [{ id: 28, min: 12, max: 15 }, { id: 31, min: 12, max: 14 }] },
-  { id: 'cidade-prisma', name: 'Cidade Prisma', desc: 'Prédios de vidro que refletem o arco-íris o dia inteiro.', hint: 'O Ginásio Prisma é um labirinto de espelhos.', wild: [{ id: 34, min: 16, max: 19 }, { id: 37, min: 16, max: 18 }] },
-  { id: 'cidade-toxica', name: 'Cidade Tóxica', desc: 'Uma cidade industrial que aprendeu a respirar de novo.', hint: 'Use máscara no ginásio. Brincadeira. Ou não.', wild: [{ id: 40, min: 20, max: 23 }, { id: 43, min: 20, max: 22 }] },
-  { id: 'cidade-mente', name: 'Cidade Mente', desc: 'Uma cidade silenciosa, cheia de relógios e espelhos.', hint: 'O Líder Psíquico lê pensamentos. Pense em coisas boas.', wild: [{ id: 46, min: 25, max: 28 }, { id: 49, min: 25, max: 27 }] },
-  { id: 'cidade-vulcao', name: 'Cidade Vulcão', desc: 'Casas quentinhas aos pés do Monte Brasa.', hint: 'O ginásio é quente. Leve água. E coragem.', wild: [{ id: 52, min: 30, max: 33 }, { id: 55, min: 30, max: 32 }] },
-  { id: 'cidade-terra', name: 'Cidade Terra', desc: 'A última cidade antes da Liga. Terra vermelha e coração forte.', hint: 'Última insígnia. Depois, a Estrada da Vitória.', wild: [{ id: 58, min: 35, max: 38 }, { id: 61, min: 35, max: 37 }] },
+  { id: 'vila-aurora', name: 'Madureira — Rua Firmino Fragoso', desc: 'A rua onde tudo começa: a casa do jogador, o quarto e o Laboratório do Professor Cedro, na Vila Aurora, em Madureira, Rio de Janeiro.', hint: 'Fale com sua mãe e vá ao Laboratório do Professor Cedro.', wild: [{ id: 10, min: 2, max: 4 }, { id: 13, min: 2, max: 3 }] },
+  { id: 'cidade-pedra', name: 'Cascadura — Cidade Pedra', desc: 'Casas de pedra e um ginásio esculpido na pedreira de Cascadura, vizinha de Madureira.', hint: 'Desafie o Ginásio de Rocha e corte os arbustos do caminho.', wild: [{ id: 16, min: 5, max: 7 }, { id: 19, min: 5, max: 8 }] },
+  { id: 'cidade-cascata', name: 'Parque Madureira — Cidade Cascata', desc: 'O Parque Madureira com seu lago, suas cascatas cristalinas e muita grama alta para treinar.', hint: 'O Líder de Água espera atrás das quedas do parque.', wild: [{ id: 22, min: 8, max: 11 }, { id: 25, min: 8, max: 10 }] },
+  { id: 'cidade-relampago', name: 'Estação Madureira — Cidade Relâmpago', desc: 'A Estação Madureira: trilhos, trens e um ginásio que zune de eletricidade.', hint: 'Cuidado com os pisos elétricos do ginásio da estação.', wild: [{ id: 28, min: 12, max: 15 }, { id: 31, min: 12, max: 14 }] },
+  { id: 'cidade-prisma', name: 'Mercadão de Madureira — Cidade Prisma', desc: 'O Mercadão de Madureira: barracas coloridas que refletem o arco-íris o dia inteiro.', hint: 'O Ginásio Prisma é um labirinto de espelhos entre as barracas.', wild: [{ id: 34, min: 16, max: 19 }, { id: 37, min: 16, max: 18 }] },
+  { id: 'cidade-toxica', name: 'Cidade Vapor — São Paulo (SP)', desc: 'A cidade industrial de São Paulo que aprendeu a respirar de novo, entre chaminés e trens.', hint: 'Use máscara no ginásio. Brincadeira. Ou não.', wild: [{ id: 40, min: 20, max: 23 }, { id: 43, min: 20, max: 22 }] },
+  { id: 'cidade-mente', name: 'Cidade do Ouro — Minas Gerais (MG)', desc: 'Uma cidade mineira silenciosa, cheia de ladeiras, relógios e espelhos, com cheiro de pão de queijo.', hint: 'O Líder Psíquico lê pensamentos. Pense em coisas boas.', wild: [{ id: 46, min: 25, max: 28 }, { id: 49, min: 25, max: 27 }] },
+  { id: 'cidade-vulcao', name: 'Cidade Brasa do Sertão — Nordeste', desc: 'O sertão nordestino: sol forte, forró e um vulcão adormecido que ronca de vez em quando.', hint: 'O ginásio é quente. Leve água. E coragem.', wild: [{ id: 52, min: 30, max: 33 }, { id: 55, min: 30, max: 32 }] },
+  { id: 'cidade-terra', name: 'Cidade do Pampa — Rio Grande do Sul (RS)', desc: 'A última cidade antes da Liga. Terra vermelha, chimarrão e coração forte de gaúcho.', hint: 'Última insígnia. Depois, a Estrada da Vitória até o Maracanã.', wild: [{ id: 58, min: 35, max: 38 }, { id: 61, min: 35, max: 37 }] },
 ];
 
 export const GYMS: GymDef[] = [
-  { id: 1, city: 'Cidade Pedra', leader: 'Rocha Dura (Rui)', type: 'Rocha', badge: 'Insígnia Rocha', badgeDesc: 'Prova que você é sólido como pedra.', hm: 'Cortar', team: [{ id: 16, level: 12 }, { id: 19, level: 14 }], puzzle: 'Empurre as pedras para abrir o caminho até o líder.', leaderQuote: 'Pedra não desiste. Pedra espera. E quando cai, cai com tudo!' },
-  { id: 2, city: 'Cidade Cascata', leader: 'Marina das Águas', type: 'Água', badge: 'Insígnia Cascata', badgeDesc: 'Fluindo como a água, nada te segura.', hm: 'Surfar', team: [{ id: 22, level: 18 }, { id: 25, level: 20 }], puzzle: 'Atravesse as quedas pisando nas pedras certas.', leaderQuote: 'A água sempre encontra um caminho. Você também vai encontrar o seu.' },
-  { id: 3, city: 'Cidade Relâmpago', leader: 'Volt (Tiago Faísca)', type: 'Elétrico', badge: 'Insígnia Relâmpago', badgeDesc: 'Rápido como um raio.', hm: 'Iluminar', team: [{ id: 28, level: 22 }, { id: 31, level: 24 }], puzzle: 'Desligue os interruptores na ordem certa.', leaderQuote: 'Zzzt! Se você piscar, já perdeu!' },
-  { id: 4, city: 'Cidade Prisma', leader: 'Íris Prisma', type: 'Planta', badge: 'Insígnia Prisma', badgeDesc: 'Todas as cores em uma só luz.', hm: 'Voar', team: [{ id: 34, level: 26 }, { id: 37, level: 28 }], puzzle: 'Espelhos! Siga o reflexo certo.', leaderQuote: 'Cada cor é um caminho. Escolha a sua com o coração.' },
-  { id: 5, city: 'Cidade Tóxica', leader: 'Dr. Veneno (Vera)', type: 'Venenoso', badge: 'Insígnia Tóxica', badgeDesc: 'Até o veneno pode virar remédio.', hm: 'Empurrar', team: [{ id: 40, level: 30 }, { id: 43, level: 32 }], puzzle: 'Ventile os canos de gás antes de avançar.', leaderQuote: 'Cuidado onde pisa, pequeno. Aqui até o ar morde.' },
-  { id: 6, city: 'Cidade Mente', leader: 'Sábio Onírico', type: 'Psíquico', badge: 'Insígnia Psíquica', badgeDesc: 'A mente é o maior poder.', hm: 'Iluminar II', team: [{ id: 46, level: 34 }, { id: 49, level: 36 }], puzzle: 'Teletransporte! Ache a plataforma certa.', leaderQuote: 'Eu já sabia que você viria. E sei que você vai vencer.' },
-  { id: 7, city: 'Cidade Vulcão', leader: 'Brasa Magma', type: 'Fogo', badge: 'Insígnia Vulcão', badgeDesc: 'O fogo que não se apaga.', hm: 'Surfar II', team: [{ id: 52, level: 38 }, { id: 55, level: 40 }], puzzle: 'Atravesse a lava pelas pontes de pedra.', leaderQuote: 'HA! Queime comigo ou derreta tentando!' },
-  { id: 8, city: 'Cidade Terra', leader: 'Terra Firme (Gaia)', type: 'Terra', badge: 'Insígnia Terra', badgeDesc: 'Firme como a terra sob seus pés.', hm: 'Voar II', team: [{ id: 58, level: 42 }, { id: 61, level: 44 }], puzzle: 'O chão se move! Decore o caminho.', leaderQuote: 'A terra guarda os pés de quem tem coragem de andar.' },
+  { id: 1, city: 'Cascadura — Cidade Pedra', leader: 'Rui Pedregulho', type: 'Rocha', badge: 'Insígnia Rocha', badgeDesc: 'Prova que você é sólido como pedra.', hm: 'Cortar', team: [{ id: 16, level: 12 }, { id: 19, level: 14 }], puzzle: 'Empurre as pedras para abrir o caminho até o líder.', leaderQuote: 'Pedra não desiste. Pedra espera. E quando cai, cai com tudo!' },
+  { id: 2, city: 'Parque Madureira — Cidade Cascata', leader: 'Marina Cascata', type: 'Água', badge: 'Insígnia Cascata', badgeDesc: 'Fluindo como a água, nada te segura.', hm: 'Surfar', team: [{ id: 22, level: 18 }, { id: 25, level: 20 }], puzzle: 'Atravesse as quedas pisando nas pedras certas.', leaderQuote: 'A água sempre encontra um caminho. Você também vai encontrar o seu.' },
+  { id: 3, city: 'Estação Madureira — Cidade Relâmpago', leader: 'Faísca Volt', type: 'Elétrico', badge: 'Insígnia Relâmpago', badgeDesc: 'Rápido como um raio.', hm: 'Iluminar', team: [{ id: 28, level: 22 }, { id: 31, level: 24 }], puzzle: 'Desligue os interruptores na ordem certa.', leaderQuote: 'Zzzt! Se você piscar, já perdeu!' },
+  { id: 4, city: 'Mercadão de Madureira — Cidade Prisma', leader: 'Íris do Mercadão', type: 'Planta', badge: 'Insígnia Prisma', badgeDesc: 'Todas as cores em uma só luz.', hm: 'Voar', team: [{ id: 34, level: 26 }, { id: 37, level: 28 }], puzzle: 'Espelhos! Siga o reflexo certo.', leaderQuote: 'Cada cor é um caminho. Escolha a sua com o coração.' },
+  { id: 5, city: 'Cidade Vapor — São Paulo (SP)', leader: 'Vera Vapor', type: 'Venenoso', badge: 'Insígnia Tóxica', badgeDesc: 'Até o veneno pode virar remédio.', hm: 'Empurrar', team: [{ id: 40, level: 30 }, { id: 43, level: 32 }], puzzle: 'Ventile os canos de gás antes de avançar.', leaderQuote: 'Cuidado onde pisa, pequeno. Aqui até o ar morde.' },
+  { id: 6, city: 'Cidade do Ouro — Minas Gerais (MG)', leader: 'Sábio Onírico do Ouro', type: 'Psíquico', badge: 'Insígnia Psíquica', badgeDesc: 'A mente é o maior poder.', hm: 'Iluminar II', team: [{ id: 46, level: 34 }, { id: 49, level: 36 }], puzzle: 'Teletransporte! Ache a plataforma certa.', leaderQuote: 'Eu já sabia que você viria. E sei que você vai vencer.' },
+  { id: 7, city: 'Cidade Brasa do Sertão — Nordeste', leader: 'Brasa do Sertão', type: 'Fogo', badge: 'Insígnia Vulcão', badgeDesc: 'O fogo que não se apaga.', hm: 'Surfar II', team: [{ id: 52, level: 38 }, { id: 55, level: 40 }], puzzle: 'Atravesse a lava pelas pontes de pedra.', leaderQuote: 'HA! Queime comigo ou derreta tentando!' },
+  { id: 8, city: 'Cidade do Pampa — Rio Grande do Sul (RS)', leader: 'Gaia do Pampa', type: 'Terra', badge: 'Insígnia Terra', badgeDesc: 'Firme como a terra sob seus pés.', hm: 'Voar II', team: [{ id: 58, level: 42 }, { id: 61, level: 44 }], puzzle: 'O chão se move! Decore o caminho.', leaderQuote: 'A terra guarda os pés de quem tem coragem de andar.' },
 ];
 
 export const ELITE_FOUR = [
-  { name: 'Lara Gelo', type: 'Gelo', team: [{ id: 144, level: 55 }, { id: 70, level: 53 }] },
+  { name: 'Lara Nevasca', type: 'Gelo', team: [{ id: 144, level: 55 }, { id: 70, level: 53 }] },
   { name: 'Mestre Kaito', type: 'Lutador', team: [{ id: 73, level: 56 }, { id: 76, level: 54 }] },
   { name: 'Sombra Noctis', type: 'Fantasma', team: [{ id: 79, level: 57 }, { id: 82, level: 55 }] },
   { name: 'Rainha Dracônia', type: 'Dragão', team: [{ id: 148, level: 58 }, { id: 85, level: 56 }] },
 ];
-export const CHAMPION = { name: 'Campeão Cedro? Não! Campeão Álvaro', team: [{ id: 149, level: 62 }, { id: 150, level: 60 }, { id: 9, level: 58 }] };
+export const CHAMPION = { name: 'Álvaro, o Campeão do Maracanã', team: [{ id: 149, level: 62 }, { id: 150, level: 60 }, { id: 9, level: 58 }] };
 
 export const QUESTS: QuestDef[] = [
-  { id: 'q1', title: 'O começo de tudo', desc: 'Acorde, fale com sua mãe e encontre o Professor Cedro no Laboratório.', reward: 'KiboOrbe x5', main: true, done: false },
+  { id: 'q1', title: 'O começo de tudo', desc: 'Acorde no seu quarto na Rua Firmino Fragoso, em Madureira, fale com sua mãe e encontre o Professor Cedro no Laboratório.', reward: 'KiboOrbe x5', main: true, done: false },
   { id: 'q2', title: 'Escolha seu parceiro', desc: 'Escolha um dos 3 KiboMons iniciais sobre a mesa do laboratório.', reward: 'Seu primeiro KiboMon', main: true, done: false },
   { id: 'q3', title: 'A primeira batalha', desc: 'Vença seu Rival, Caio, dentro do laboratório.', reward: 'Poção x3', main: true, done: false },
-  { id: 'q4', title: 'Floresta de Musgo', desc: 'Atravesse a floresta e chegue à Cidade Pedra.', reward: 'Antídoto x3', main: true, done: false },
-  { id: 'q5', title: 'As 8 insígnias', desc: 'Vença os 8 Líderes de Ginásio e colecione as insígnias.', reward: 'Acesso à Liga', main: true, done: false },
-  { id: 'q6', title: 'A Equipe Eclipse', desc: 'Impeça a Equipe Eclipse de acordar os Guardiões Lendários na Torre dos Ecos.', reward: 'Flauta Mágica', main: true, done: false },
-  { id: 'q7', title: 'A Usina Abandonada', desc: 'Investigue a Usina Abandonada e resgate os KiboMons presos.', reward: 'Pedra do Trovão', main: true, done: false },
-  { id: 'q8', title: 'A Estrada da Vitória', desc: 'Atravesse a caverna e vença a Elite dos 4 e o Campeão.', reward: 'Título de Campeão', main: true, done: false },
+  { id: 'q4', title: 'Floresta de Musgo do Parque', desc: 'Atravesse a floresta do Parque Madureira e chegue a Cascadura.', reward: 'Antídoto x3', main: true, done: false },
+  { id: 'q5', title: 'As 8 insígnias', desc: 'Vença os 8 Líderes de Ginásio, de Cascadura ao Pampa, e colecione as insígnias.', reward: 'Acesso à Liga', main: true, done: false },
+  { id: 'q6', title: 'A Equipe Eclipse', desc: 'Impeça a Equipe Eclipse de acordar os Guardiões Lendários na Torre dos Ecos, no Viaduto de Madureira.', reward: 'Flauta Mágica', main: true, done: false },
+  { id: 'q7', title: 'A Usina de Vaz Lobo', desc: 'Investigue a Usina Abandonada de Vaz Lobo e resgate os KiboMons presos.', reward: 'Pedra do Trovão', main: true, done: false },
+  { id: 'q8', title: 'A Estrada da Vitória', desc: 'Atravesse a Estrada do Portela, vença a Elite dos 4 e o Campeão no Maracanã.', reward: 'Título de Campeão', main: true, done: false },
   { id: 'q9', title: 'O gigante adormecido', desc: 'Toque a Flauta Mágica para acordar o gigante que bloqueia a rota.', reward: 'Passagem livre + Fóssil', main: false, done: false },
   { id: 'q10', title: 'Fóssil perdido', desc: 'Leve o fóssil ao laboratório para reviver um KiboMon antigo.', reward: 'KiboMon fóssil', main: false, done: false },
   { id: 'q11', title: 'A bicicleta veloz', desc: 'Entregue a encomenda e ganhe a Bicicleta.', reward: 'Bicicleta', main: false, done: false },
-  { id: 'q12', title: 'Pescaria na Lagoa', desc: 'Ganhe a Vara de Pescar e pesque um KiboMon de água.', reward: 'Vara de Pescar', main: false, done: false },
+  { id: 'q12', title: 'Pescaria na Lagoa', desc: 'Ganhe a Vara de Pescar e pesque um KiboMon de água no Lago do Parque Madureira.', reward: 'Vara de Pescar', main: false, done: false },
   { id: 'q13', title: 'O mito da aurora', desc: 'No pós-jogo, encontre Auralux no Jardim Secreto.', reward: 'KiboMon Mítico #151', main: false, done: false },
   { id: 'q14', title: 'Sonhos da noite', desc: 'No pós-jogo, encontre Sombraluna na Noite Eterna.', reward: 'KiboMon Mítico #152', main: false, done: false },
+  { id: 'q15', title: 'A carta da mãe', desc: 'Entregue a carta da mãe ao carteiro da Rua Firmino Fragoso, em Madureira.', reward: 'Selo Dourado', main: false, done: false },
+  { id: 'q16', title: 'O KiboMon do shopping', desc: 'Um KiboMon se perdeu perto do Madureira Shopping. Devolva ele ao dono.', reward: 'KiboOrbe x3', main: false, done: false },
+  { id: 'q17', title: 'A flor do Parque', desc: 'Encontre a flor rara do Parque Madureira, que só abre ao amanhecer.', reward: 'Antídoto x3', main: false, done: false },
+  { id: 'q18', title: 'O guarda da ponte', desc: 'Ajude o guarda da ponte da Rota do Parque a achar sua lanterna perdida.', reward: 'Poção x3', main: false, done: false },
+  { id: 'q19', title: 'O fóssil de Cascadura', desc: 'Desenterre um fóssil na pedreira de Cascadura.', reward: 'Fóssil', main: false, done: false },
+  { id: 'q20', title: 'O escultor de pedra', desc: 'Leve uma pedra especial ao escultor de Cascadura e ganhe uma Pedra Elemental.', reward: 'Pedra da Folha', main: false, done: false },
+  { id: 'q21', title: 'O pescador do lago', desc: 'Ajude o pescador do Lago do Parque Madureira a pescar o peixe gigante.', reward: 'Vara de Pescar', main: false, done: false },
+  { id: 'q22', title: 'A gota perdida', desc: 'Ache a gota d\'água mágica atrás da cascata do Parque Madureira.', reward: 'Poção x5', main: false, done: false },
+  { id: 'q23', title: 'Apagão na Estação', desc: 'A Estação Madureira apagou! Ajude a religar a energia dos trilhos.', reward: 'Pedra do Trovão', main: false, done: false },
+  { id: 'q24', title: 'O trem atrasado', desc: 'Entregue a encomenda no trem da Estação Madureira antes dele partir.', reward: '💰 800', main: false, done: false },
+  { id: 'q25', title: 'O espelho do Mercadão', desc: 'Ache o espelho perdido entre as barracas do Mercadão de Madureira.', reward: 'KiboOrbe x3', main: false, done: false },
+  { id: 'q26', title: 'O arco-íris do mercado', desc: 'Devolva as cores ao Mercadão de Madureira, que acordou cinza hoje.', reward: 'Pedra da Lua', main: false, done: false },
+  { id: 'q27', title: 'O ar que cura', desc: 'Ajude a Cidade Vapor, em São Paulo, a respirar de novo.', reward: 'Antídoto x5', main: false, done: false },
+  { id: 'q28', title: 'O jardim de fumaça', desc: 'Plante flores que resistem à fumaça na Cidade Vapor (SP).', reward: 'Pedra da Folha', main: false, done: false },
+  { id: 'q29', title: 'O sonho roubado', desc: 'Recupere o sonho roubado na Cidade do Ouro, em Minas Gerais.', reward: 'Pedra do Fogo', main: false, done: false },
+  { id: 'q30', title: 'A memória perdida', desc: 'Ache as memórias do velho mineiro nas ladeiras de Minas Gerais.', reward: '💰 1500', main: false, done: false },
+  { id: 'q31', title: 'A brasa apagada', desc: 'Reacenda a brasa do Sertão com um KiboMon de fogo, no Nordeste.', reward: 'Pedra do Fogo', main: false, done: false },
+  { id: 'q32', title: 'O forró do Sertão', desc: 'Dance o forró e anime a Cidade Brasa do Sertão, no Nordeste.', reward: 'KiboOrbe x3', main: false, done: false },
+  { id: 'q33', title: 'A semente do Pampa', desc: 'Plante a semente sagrada na Cidade do Pampa, no Rio Grande do Sul.', reward: 'Pedra da Água', main: false, done: false },
+  { id: 'q34', title: 'O chimarrão do gaúcho', desc: 'Tome um chimarrão com o gaúcho do Pampa e ouça a história da Liga.', reward: '💰 2000', main: false, done: false },
+  { id: 'q35', title: 'Investigação Eclipse I', desc: 'Espione a Equipe Eclipse na Torre dos Ecos, no Viaduto de Madureira.', reward: 'Pista da Equipe Eclipse', main: true, done: false },
+  { id: 'q36', title: 'Investigação Eclipse II', desc: 'Descubra o plano da Equipe Eclipse na Usina de Vaz Lobo.', reward: 'Pista da Equipe Eclipse', main: true, done: false },
+  { id: 'q37', title: 'Investigação Eclipse III', desc: 'Invada o Quartel-General da Equipe Eclipse e descubra o plano final.', reward: 'Flauta Mágica', main: true, done: false },
+  { id: 'q38', title: 'O cubo mágico', desc: 'Aprenda com o Professor Cedro como funciona o KiboCubo: a KiboOrbe captura, o KiboCubo guarda.', reward: 'KiboOrbe x3', main: false, done: false },
+  { id: 'q39', title: 'Mestre da KiboDex', desc: 'Capture 100 KiboMons diferentes e vire Mestre da KiboDex.', reward: 'Pedra da Lua', main: false, done: false },
+  { id: 'q40', title: 'Lenda viva', desc: 'Complete a KiboDex com os 152 KiboMons e vire uma Lenda Viva do Brasil.', reward: 'Título de Lenda Viva', main: false, done: false },
 ];
 
 export const HIDDEN_TECHNIQUES = [
@@ -65,7 +94,8 @@ export const STORY_INTRO = [
   'Alguns soltam fogo. Outros nadam como raios. E há os que guardam segredos tão antigos quanto as estrelas.',
   'Diz a lenda que três Guardiões Lendários dormem em masmorras escondidas, esperando por alguém de coração puro.',
   'E que um Guardião Supremo, feito de poeira de estrela, só aparece para quem vence a Liga dos Campeões.',
-  'Hoje, essa história começa com você, em uma vila pequena chamada Vila Aurora.',
+  'Hoje, essa história começa com você, em Madureira, na Rua Firmino Fragoso, no Rio de Janeiro.',
+  'Não é uma aventura rápida: é uma jornada longa, de muitas horas, por Madureira, pelo Brasil inteiro, com 8 ginásios, 40 quests e muitos puzzles.',
   'Seu nome vai ecoar por todas as cidades. Sua jornada vai virar lenda. Pronto para começar?'
 ];
 
@@ -74,7 +104,9 @@ export const PROFESSOR_LINES = {
   askName: 'Antes de tudo, me diga: qual é o seu nome, jovem treinador?',
   askRival: 'E aquele seu amigo teimoso, que vive te desafiando... qual é o nome dele mesmo?',
   starter: 'Sobre esta mesa estão 3 KiboOrbes. Dentro de cada um dorme um parceiro para a vida toda. Escolha com o coração!',
-  rivalBattle: 'Caio: "Heh! Você escolheu esse? Eu fico com o mais forte! Vamos ver quem é o melhor treinador de Vila Aurora!"',
-  mother: 'Mãe: "Bom dia, meu amor! O Professor Cedro passou aqui procurando você. E não esquece o lanchinho, viu? Treinador que é treinador não luta de barriga vazia!"',
+  rivalBattle: 'Caio: "Heh! Você escolheu esse? Eu fico com o mais forte! Vamos ver quem é o melhor treinador de Madureira!"',
+  mother: 'Mãe: "Bom dia, meu amor! O Professor Cedro passou aqui procurando você, na Rua Firmino Fragoso. E não esquece o lanchinho, viu? Treinador que é treinador não luta de barriga vazia!"',
   eclipse: 'Recruta Eclipse: "A Equipe Eclipse vai acordar os Guardiões e o mundo vai conhecer o nosso poder! Saia da frente, criança!"',
+  kiboCubo: 'Professor Cedro: "Lembra: a KiboOrbe captura, o KiboCubo guarda! Quando sua equipe de 6 estiver cheia, o parceiro novo vai direto para o KiboCubo. Você abre ele no Centro Kibo ou no PC do seu quarto!"',
+  nurse: 'Enfermeira Kibo: "Aqui no Centro Kibo a gente cura seus parceiros com muito carinho. E se a equipe estiver cheia, seus novos amigos esperam no KiboCubo, bem seguros!"',
 };
