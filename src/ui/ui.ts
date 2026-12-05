@@ -11,6 +11,8 @@ export function toast(msg: string) { const t = el('toast'); t.textContent = msg;
 
 export class UI {
   private dialogIdx = 0; private dialogLines: string[] = []; private dialogCb: (() => void) | null = null;
+  private battleView: 'actions' | 'moves' | 'team' | 'items' = 'actions';
+  private lastBattleOpts: Parameters<UI['renderBattle']>[0] | null = null;
   showBanner(text: string) { const b = el('banner'); b.textContent = text; b.classList.add('show'); window.setTimeout(() => b.classList.remove('show'), 4200); }
   showDialog(lines: string[], speaker = '', onEnd?: () => void) {
     this.dialogLines = lines; this.dialogIdx = 0; this.dialogCb = onEnd || null;
@@ -126,7 +128,8 @@ export class UI {
       const storedRows = stored.length ? stored.map(({ mon, i }) => { const d = getKiboMon(mon.id); return `<div class="dex-row"><img src="${sprite(mon.id, 'icon')}" alt="" /><b>${mon.shiny ? '✨ ' : ''}${d.name}</b> Nv.${mon.level} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><button class="hud-btn" data-w="${i}">Retirar</button><button class="hud-btn" data-r="${i}">Soltar</button></div>`; }).join('') : '<p>Esta caixa está vazia. Capture mais KiboMons!</p>';
       const partyRows = state.party.map((mon, i) => { const d = getKiboMon(mon.id); return `<div class="dex-row"><img src="${sprite(mon.id, 'icon')}" alt="" /><b>${mon.shiny ? '✨ ' : ''}${d.name}</b> Nv.${mon.level} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span>${state.party.length > 1 ? `<button class="hud-btn" data-d="${i}">Depositar</button>` : '<small>líder da equipe</small>'}</div>`; }).join('');
       m.innerHTML = `<div class="menu-card dex-card"><h2>📦 KiboCubo — o guarda dos seus KiboMons</h2>
-        <p>A KiboOrbe captura, o KiboCubo guarda! Equipe: ${state.party.length}/6 • Guardados: ${state.box.length} • KiboDex: ${state.caught.length}/152 (${Math.round(state.caught.length / 152 * 100)}%)</p>
+        <p>A KiboOrbe captura, o KiboCubo guarda! Equipe: ${state.party.length}/6 • Guardados: ${state.box.length}/36 • KiboDex: ${state.caught.length}/152 (${Math.round(state.caught.length / 152 * 100)}%)</p>
+        ${state.box.length >= 30 ? `<p class="kibocubo-warn">⚠️ KiboCubo quase cheio: ${state.box.length}/36! Solte ou retire um KiboMon para abrir espaço.</p>` : ''}
         <div class="creator-row">${[0, 1, 2].map(n => `<button class="choice-btn ${tab === n ? 'sel' : ''}" data-tab="${n}">Caixa ${n + 1}</button>`).join('')}</div>
         <h3>Caixa ${tab + 1} — guardados</h3><div class="dex-list">${storedRows}</div>
         <h3>Sua equipe (toque em Depositar para guardar)</h3><div class="dex-list">${partyRows}</div>
@@ -142,32 +145,60 @@ export class UI {
 
   renderBattle(opts: {
     player: PartyMon; enemy: PartyMon; enemyName: string; log: string; guided: boolean; orbes: number; potions: number;
-    onMove: (move: string) => void; onCapture: () => void; onPotion: () => void; onRun: () => void;
+    party: PartyMon[]; isTrainer: boolean; mapId: string;
+    onMove: (move: string) => void; onCapture: () => void; onPotion: () => void; onRun: () => void; onSwitch: (idx: number) => void;
   }) {
     const b = el('battle'); b.classList.add('show');
+    this.lastBattleOpts = opts;
+    // arena com a cor do lugar onde a luta começou (versão barata da arena por bioma)
+    const arenaTheme: Record<string, string> = { 'cidade-pedra': 'pedra', 'cidade-cascata': 'agua', 'rota-1': 'agua', 'torre-ecos': 'noite', 'liga': 'noite', 'estrada-vitoria': 'sertao' };
+    const theme = arenaTheme[opts.mapId] || 'floresta';
     const pd = getKiboMon(opts.player.id); const ed = getKiboMon(opts.enemy.id);
-    const moves = movesFor(opts.player);
-    const moveBtns = moves.map((mv) => { const md = getMove(mv); const eff = effectiveness(md.type, ed.types); const hot = opts.guided && eff >= 2; const weak = opts.guided && eff === 0; return `<button class="move-btn ${hot ? 'super' : ''} ${weak ? 'weak' : ''}" data-move="${mv}">${mv} <span>${md.type} • ${md.power || '—'}</span>${hot ? ' ★ SUPER EFICAZ!' : ''}${weak ? ' ✖ não afeta' : ''}</button>`; }).join('');
-    const enemyWeak = opts.enemy.hp / opts.enemy.maxHp < 0.35;
-    b.innerHTML = `<div class="battle-card">
-      <div class="battle-top"><div class="b-enemy"><img src="${sprite(opts.enemy.id, 'front')}" alt="${ed.name}" /><div><b>${ed.name} Nv.${opts.enemy.level}</b><div class="hpbar"><i style="width:${Math.max(0, opts.enemy.hp / opts.enemy.maxHp * 100)}%"></i></div><small>HP ${opts.enemy.hp}/${opts.enemy.maxHp} • ${ed.types.join('/')}</small></div></div>
-      <div class="b-player"><img src="${sprite(opts.player.id, 'back')}" alt="${pd.name}" /><div><b>${pd.name} Nv.${opts.player.level}</b><div class="hpbar"><i style="width:${Math.max(0, opts.player.hp / opts.player.maxHp * 100)}%"></i></div><small>HP ${opts.player.hp}/${opts.player.maxHp} • ${pd.types.join('/')}</small></div></div></div>
-      <div class="battle-log">${opts.log}</div>
-      ${opts.guided && enemyWeak ? '<div class="guided-tip">💡 O rival está fraco! É a hora de usar a KiboOrbe!</div>' : ''}
-      ${opts.guided && opts.player.hp / opts.player.maxHp < 0.35 ? '<div class="guided-tip">💡 Seu parceiro está fraco! Use uma Poção!</div>' : ''}
-      <div class="battle-moves">${moveBtns}</div>
-      <div class="battle-actions">
-        <button id="bt-cap" class="hud-btn">🔮 Capturar (KiboOrbe x${opts.orbes})</button>
-        <button id="bt-pot" class="hud-btn">🧪 Poção x${opts.potions}</button>
-        <button id="bt-run" class="hud-btn">🏃 Fugir</button>
+    const enemyPct = Math.max(0, opts.enemy.hp / opts.enemy.maxHp);
+    const playerPct = Math.max(0, opts.player.hp / opts.player.maxHp);
+    const enemyWeak = enemyPct < 0.35;
+    const hpColor = (pct: number) => pct > 0.5 ? '#22c55e' : pct > 0.25 ? '#eab308' : '#ef4444';
+    const balloon = (d: { name: string }, m: PartyMon, pct: number) => `<div class="hp-balloon"><b>${d.name} Nv.${m.level}</b><div class="hpbar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></div><small>HP ${m.hp}/${m.maxHp}</small></div>`;
+    let actionsHtml = '';
+    if (this.battleView === 'moves') {
+      const moves = movesFor(opts.player);
+      const moveBtns = moves.map((mv) => { const md = getMove(mv); const eff = effectiveness(md.type, ed.types); const hot = opts.guided && eff >= 2; const weak = opts.guided && eff === 0; return `<button class="move-btn ${hot ? 'super' : ''} ${weak ? 'weak' : ''}" data-move="${mv}">${mv} <span>${md.type} • ${md.power || '—'}</span>${hot ? ' ★ SUPER EFICAZ!' : ''}${weak ? ' ✖ não afeta' : ''}</button>`; }).join('');
+      actionsHtml = `<div class="battle-moves">${moveBtns}</div><button class="battle-back" data-view="actions">← Voltar</button>`;
+    } else if (this.battleView === 'team') {
+      const rows = opts.party.map((p, i) => { const d = getKiboMon(p.id); const pct = Math.max(0, p.hp / p.maxHp); const dis = i === 0 || p.hp <= 0; return `<button class="team-row" data-switch="${i}" ${dis ? 'disabled' : ''}><img src="${sprite(p.id, 'icon')}" alt="" /><b>${d.name} Nv.${p.level}</b><span class="hpbar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></span><small>HP ${p.hp}/${p.maxHp}${i === 0 ? ' • em batalha' : ''}${p.hp <= 0 ? ' • desmaiado' : ''}</small></button>`; }).join('');
+      actionsHtml = `<div class="team-list">${rows}</div><button class="battle-back" data-view="actions">← Voltar</button>`;
+    } else if (this.battleView === 'items') {
+      actionsHtml = `<div class="battle-moves">
+        <button class="move-btn" data-item="potion">🧪 Poção x${opts.potions}<span>Cura 20 de HP (gasta o turno)</span></button>
+        <button class="move-btn ${enemyWeak && !opts.isTrainer ? 'super' : ''}" data-item="capture" ${opts.isTrainer ? 'disabled' : ''}>🔮 Capturar (KiboOrbe x${opts.orbes})<span>${opts.isTrainer ? 'Não dá para capturar o KiboMon de um treinador' : 'A KiboOrbe captura!'}</span></button>
+      </div><button class="battle-back" data-view="actions">← Voltar</button>`;
+    } else {
+      actionsHtml = `<div class="battle-actions-grid">
+        <button class="action-btn act-fight" data-view="moves">⚔️ Lutar</button>
+        <button class="action-btn act-team" data-view="team">👥 Equipe</button>
+        <button class="action-btn act-items" data-view="items">🎒 Itens</button>
+        <button class="action-btn act-run" data-run="1" ${opts.isTrainer ? 'disabled title="Não dá para fugir de uma batalha de treinador"' : ''}>🏃 Fugir</button>
       </div>
-      <div class="battle-enemy-name">${opts.enemyName}</div>
+      <button id="bt-cap" class="capture-btn ${enemyWeak && !opts.isTrainer ? 'capture-hot' : ''}" ${opts.isTrainer ? 'disabled' : ''}>${enemyWeak && !opts.isTrainer ? '🔮 Capturar agora, chance alta! ' : '🔮 Capturar '} (KiboOrbe x${opts.orbes})${opts.isTrainer ? ' — não dá para capturar o KiboMon de um treinador' : ''}</button>`;
+    }
+    b.innerHTML = `<div class="battle-card arena-${theme}">
+      <div class="battle-context">${opts.enemyName}</div>
+      <div class="battle-arena">
+        <div class="b-side b-player-side">${balloon(pd, opts.player, playerPct)}<img class="b-sprite-player" src="${sprite(opts.player.id, 'back')}" alt="${pd.name}" /></div>
+        <div class="b-side b-enemy-side">${balloon(ed, opts.enemy, enemyPct)}<img class="b-sprite-enemy" src="${sprite(opts.enemy.id, 'front')}" alt="${ed.name}" /></div>
+      </div>
+      <div class="battle-log">${opts.log}</div>
+      ${opts.guided && enemyWeak && !opts.isTrainer ? '<div class="guided-tip">💡 O rival está fraco! É a hora de usar a KiboOrbe!</div>' : ''}
+      ${opts.guided && playerPct < 0.35 ? '<div class="guided-tip">💡 Seu parceiro está fraco! Use uma Poção!</div>' : ''}
+      ${actionsHtml}
     </div>`;
-    b.querySelectorAll('.move-btn').forEach((btn) => btn.addEventListener('click', () => opts.onMove((btn as HTMLElement).dataset.move!)));
-    (document.getElementById('bt-cap') as HTMLButtonElement).onclick = opts.onCapture;
-    (document.getElementById('bt-pot') as HTMLButtonElement).onclick = opts.onPotion;
-    (document.getElementById('bt-run') as HTMLButtonElement).onclick = opts.onRun;
+    b.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = (btn as HTMLElement).dataset.view as 'actions' | 'moves' | 'team' | 'items'; if (this.lastBattleOpts) this.renderBattle(this.lastBattleOpts); }));
+    b.querySelectorAll('.move-btn[data-move]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onMove((btn as HTMLElement).dataset.move!); }));
+    b.querySelectorAll('[data-switch]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onSwitch(Number((btn as HTMLElement).dataset.switch)); }));
+    b.querySelectorAll('[data-item]').forEach((btn) => btn.addEventListener('click', () => { const kind = (btn as HTMLElement).dataset.item; this.battleView = 'actions'; if (kind === 'potion') opts.onPotion(); else opts.onCapture(); }));
+    b.querySelector('[data-run]')?.addEventListener('click', () => opts.onRun());
+    (document.getElementById('bt-cap') as HTMLButtonElement | null)?.addEventListener('click', () => opts.onCapture());
   }
-  hideBattle() { el('battle').classList.remove('show'); }
+  hideBattle() { el('battle').classList.remove('show'); this.battleView = 'actions'; this.lastBattleOpts = null; }
 }
 export const ui = new UI();
