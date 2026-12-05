@@ -4,7 +4,7 @@ import { getMove, effectiveness } from '../data/moves';
 import { audio } from '../audio/audio';
 import { narration } from '../audio/narration';
 
-export interface PartyMon { id: number; level: number; hp: number; maxHp: number; xp: number; nickname?: string; }
+export interface PartyMon { id: number; level: number; hp: number; maxHp: number; xp: number; nickname?: string; shiny?: boolean; box?: number; }
 export function makePartyMon(id: number, level: number): PartyMon {
   const def = getKiboMon(id);
   const maxHp = Math.floor((def.stats.hp * 2 * level) / 100) + level + 10;
@@ -39,7 +39,10 @@ export function tryCapture(target: PartyMon): boolean { return Math.random() < c
 export function wildMonFor(cityWild: { id: number; min: number; max: number }[]): PartyMon {
   const pick = cityWild[Math.floor(Math.random() * cityWild.length)];
   const lvl = pick.min + Math.floor(Math.random() * (pick.max - pick.min + 1));
-  return makePartyMon(pick.id, lvl);
+  const mon = makePartyMon(pick.id, lvl);
+  // 1 em 32 selvagens nasce brilhante (shiny): raro, especial e muito cobiçado.
+  if (Math.random() < 1 / 32) mon.shiny = true;
+  return mon;
 }
 export function trainerTeam(team: { id: number; level: number }[]): PartyMon[] { return team.map(t => makePartyMon(t.id, t.level)); }
 export { getKiboMon };
