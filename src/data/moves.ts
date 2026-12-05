@@ -16,7 +16,7 @@ export const MOVES: Record<string, MoveDef> = {
   'Roda de Fogo': M('Roda de Fogo', 'Fogo', 60, 'Gira em chamas.'),
   'Explosão Ígnea': M('Explosão Ígnea', 'Fogo', 110, 'Uma explosão de dar inveja ao vulcão.'),
   "Jato d'Água": M("Jato d'Água", 'Água', 40, 'Um jato gelado e certeiro.'),
-  'Bolha Relâmpago': M('Bolha Relâmpago', 'Água', 65, 'Bolhas que estouram com força.'),
+  'Bolha Explosiva': M('Bolha Explosiva', 'Água', 65, 'Bolhas que estouram com força.'),
   'Hidro Bomba': M('Hidro Bomba', 'Água', 110, 'Um canhão de água pura.'),
   "Cauda d'Água": M("Cauda d'Água", 'Água', 90, 'Uma cauda que vira onda.'),
   'Choque do Trovão': M('Choque do Trovão', 'Elétrico', 40, 'Um choque que arrepia.'),
