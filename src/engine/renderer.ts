@@ -1,6 +1,7 @@
 // Mundo 2.5D leve em Three.js: low-poly, câmera inclinada fixa, billboards 2D.
 import * as THREE from 'three';
-import { sprite, makeTrainerSprite } from './sprites';
+import { sprite, makeTrainerSprite, makePlayerSprite } from './sprites';
+import type { Appearance } from '../data/customization';
 
 export interface MapDef { id: string; name: string; w: number; h: number; rows: string[]; ground: number; waterColor?: number; }
 export type Tile = '.' | '#' | 'T' | 'g' | 'w' | 'H' | 'L' | 'C' | 'G' | 'B' | 'F' | 'P' | 'D' | 'E';
@@ -40,7 +41,7 @@ export class WorldRenderer {
     const mat = new THREE.SpriteMaterial({ map: this.tex(url), transparent: true });
     const s = new THREE.Sprite(mat); s.scale.set(scale, scale, 1); return s;
   }
-  loadMap(map: MapDef, playerId: number | null, followerId: number | null, npcs: { x: number; y: number; color: string; label: string }[]) {
+  loadMap(map: MapDef, playerId: number | null, followerId: number | null, npcs: { x: number; y: number; color: string; label: string }[], appearance?: Appearance | null) {
     // limpa grupo
     while (this.group.children.length) { const c = this.group.children.pop()!; this.group.remove(c); }
     this.npcSprites = [];
@@ -68,7 +69,8 @@ export class WorldRenderer {
     this.arrow = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xa3e635 }));
     this.arrow.rotation.x = Math.PI; this.arrow.visible = false; this.group.add(this.arrow);
     // jogador / seguidor / NPCs como billboards
-    if (playerId !== null) { this.playerSprite = this.spriteFrom(sprite(playerId, 'front')); this.group.add(this.playerSprite); }
+    if (appearance) { this.playerSprite = this.spriteFrom(makePlayerSprite(appearance)); this.group.add(this.playerSprite); }
+    else if (playerId !== null) { this.playerSprite = this.spriteFrom(sprite(playerId, 'front')); this.group.add(this.playerSprite); }
     if (followerId !== null) { this.followerSprite = this.spriteFrom(sprite(followerId, 'front'), 1.4); this.group.add(this.followerSprite); }
     for (const n of npcs) { const s = this.spriteFrom(makeTrainerSprite(n.color)); s.position.set(n.x * this.tileSize, 1, n.y * this.tileSize); this.group.add(s); this.npcSprites.push(s); }
   }
