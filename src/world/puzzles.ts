@@ -145,7 +145,7 @@ Object.assign(GYM_PUZZLES, {
     pairs: ['🌬️', '☁️', '🪁', '🦅'],
   },
   11: {
-    id: 'puzzle-pantanal', title: 'Puzzle do Ginásio Pantanal: Troncos Seguros', kind: 'lava',
+    id: 'puzzle-pantanal', title: 'Puzzle do Ginásio Alagária: Troncos Seguros', kind: 'lava',
     desc: 'O pântano engole quem pisa errado. Só os troncos numerados seguram, e só na ordem certa!',
     hint: 'A ordem está riscada no tronco da entrada: 3, 1, 4, 2, 5.',
     reward: 'Caminho aberto + Poção x3',

@@ -2,7 +2,7 @@
 
 Aventura 2.5D 100% no navegador, no espírito dos clássicos de Game Boy Advance, mas com universo **100% original**.
 
-Você acorda em **Madureira, na Rua Firmino Fragoso**, no Rio de Janeiro, cria seu próprio treinador no **Espelho do Treinador**, ganha seu primeiro parceiro com o **Professor Cedro**, enfrenta seu Rival, coleta as **8 insígnias** viajando pelo Brasil, impede a **Equipe Eclipse** de acordar os Guardiões Lendários e disputa a **Liga dos Campeões no Maracanã**. Vencida a Liga, a **Região 2** se abre com mais 8 ginásios, uma segunda liga (a Liga Suprema, no Pão de Açúcar) e o restante da KiboDex.
+Você acorda em **Vila Aurora**, cria seu próprio treinador no **Espelho do Treinador**, ganha seu primeiro parceiro com o **Professor Cedro**, enfrenta seu Rival, coleta as **8 insígnias** viajando por duas regiões, impede a **Equipe Eclipse** de acordar os Guardiões Lendários e disputa a **Liga dos Campeões no Planalto Coroa**. Vencida a Liga, a **Região 2** se abre com mais 8 ginásios, uma segunda liga (a Liga Suprema, no Pico Supremo) e o restante da KiboDex.
 
 São 16 ginásios e 2 ligas, com rotas de grama alta entre as cidades. O avanço é travado por insígnias: a porta sul de cada cidade só abre depois de vencer o ginásio dela, a Estrada da Vitória exige 8 insígnias, a Região 2 exige o Campeão e a Estrada Suprema exige as 16.
 
@@ -61,29 +61,29 @@ KiboMon é um universo 100% original criado para este projeto. Não utiliza nome
 
 | # | Cidade | Região de referência | Ginásio / Líder |
 |---|--------|----------------------|-----------------|
-| 1 | Cascadura — Cidade Pedra | Madureira / Rio (RJ) | Rocha — Rui Pedregulho |
-| 2 | Parque Madureira — Cidade Cascata | Madureira / Rio (RJ) | Água — Marina Cascata |
-| 3 | Estação Madureira — Cidade Relâmpago | Madureira / Rio (RJ) | Elétrico — Faísca Volt |
-| 4 | Mercadão de Madureira — Cidade Prisma | Madureira / Rio (RJ) | Planta — Íris do Mercadão |
-| 5 | Cidade Vapor | São Paulo (SP) | Venenoso — Vera Vapor |
-| 6 | Cidade do Ouro | Minas Gerais (MG) | Psíquico — Sábio Onírico do Ouro |
-| 7 | Cidade Brasa do Sertão | Nordeste | Fogo — Brasa do Sertão |
-| 8 | Cidade do Pampa | Rio Grande do Sul (RS) | Terra — Gaia do Pampa |
+| 1 | Cidade Pedrálva | Vila Aurora / Rio (RJ) | Rocha — Rui Pedregulho |
+| 2 | Cidade Cascália | Vila Aurora / Rio (RJ) | Água — Marina Cascata |
+| 3 | Cidade Faiscária | Vila Aurora / Rio (RJ) | Elétrico — Faísca Volt |
+| 4 | Cidade Prismara | Vila Aurora / Rio (RJ) | Planta — Íris Prismara |
+| 5 | Cidade Fumália | São Paulo | Venenoso — Vera Vapor |
+| 6 | Cidade Lumirá | Minas Gerais (MG) | Psíquico — Sábio Onírico do Ouro |
+| 7 | Cidade Brasópolis | Nordeste | Fogo — Brasópolis |
+| 8 | Cidade Terravela | Rio Grande do Sul (RS) | Terra — Gaia do Pampa |
 
-O ponto inicial é a **Rua Firmino Fragoso, em Madureira (RJ)**, com referências estilizadas a Madureira Shopping, Oswaldo Cruz, Méier, Parque Madureira, Mercadão de Madureira e Estação de Madureira. A Liga fica no **Maracanã**.
+O ponto inicial é a **Vila Aurora (RJ)**, com referências estilizadas a Shopping da Vila, Morro Ventania, Bairro Alto, Cidade Cascália, Cidade Prismara e Estação de Vila Aurora. A Liga fica no **Planalto Coroa**.
 
 ## Região 2: 8 cidades e a Liga Suprema
 
 | # | Cidade | Ginásio / Líder |
 |---|--------|-----------------|
-| 9 | Floresta Verde (Amazônia, AM) | Inseto, Dona Mata |
-| 10 | Cidade das Nuvens (Brasília, DF) | Voador, Aviador Cirrus |
-| 11 | Pantanal Dourado (MS) | Normal, Dona Pantaneira |
-| 12 | Cidade das Lendas (Paraty, RJ) | Fantasma, Mãe Assombra |
-| 13 | Cidade da Capoeira (Salvador, BA) | Lutador, Mestre Berimbau |
-| 14 | Cidade do Aço (Volta Redonda, RJ) | Metálico, Capitão Forja |
+| 9 | Cidade Copaíra (Amazônia, AM) | Inseto, Dona Mata |
+| 10 | Cidade Nimbária (Brasília, DF) | Voador, Aviador Cirrus |
+| 11 | Cidade Alagária (MS) | Normal, Dona Pantaneira |
+| 12 | Cidade Velária (Paraty, RJ) | Fantasma, Mãe Assombra |
+| 13 | Cidade Gingara (Salvador, BA) | Lutador, Mestre Berimbau |
+| 14 | Cidade Ferrâmia (Volta Redonda, RJ) | Metálico, Capitão Forja |
 | 15 | Neblina (Campos do Jordão, SP) | Gelo, Frida Geada |
-| 16 | Cidade das Cataratas (Foz do Iguaçu, PR) | Dragão, Mestre Iguaçu |
+| 16 | Cidade Quedália (Foz do Iguaçu, PR) | Dragão, Mestre Iguaçu |
 
 Depois dos 16 ginásios vem a Elite dos 4 da Liga Suprema e a Campeã Dandara.
 

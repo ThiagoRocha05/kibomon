@@ -109,7 +109,7 @@ export class UI {
         <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (251)</button>
       </div>
       <p class="title-foot">WASD / Setas para andar • Z / Enter confirma • X / Esc cancela • M abre o menu</p>
-      <p class="title-foot">Madureira, Rio de Janeiro • Rua Firmino Fragoso</p>
+      <p class="title-foot">Região de Kibora • Vila Aurora</p>
     </div>`;
     (document.getElementById('btn-new') as HTMLButtonElement).onclick = () => { this.hideMenu(); cbs.onNew(); };
     document.getElementById('btn-continue')?.addEventListener('click', () => { this.hideMenu(); cbs.onContinue(); });

@@ -8,12 +8,12 @@ import type { MapDef } from '../engine/renderer';
 import { GENERATED_NODES, buildGeneratedMaps, type ChainNode } from './regions';
 const HAND_MAPS: Record<string, MapDef> = {
   'quarto': {
-    id: 'quarto', name: 'Quarto — Rua Firmino Fragoso, Madureira', w: 10, h: 8, ground: 0x7ec850,
+    id: 'quarto', name: 'Quarto — Vila Aurora', w: 10, h: 8, ground: 0x7ec850,
     rows: ['##########', '#...P....#', '#........#', '#..F.....#', '#........#', '#...H....#', '#........#', '####D#####',
   ],
   },
   'vila-aurora': {
-    id: 'vila-aurora', name: 'Madureira — Rua Firmino Fragoso', w: 20, h: 14, ground: 0x7ec850,
+    id: 'vila-aurora', name: 'Vila Aurora', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '####################',
       '#TT..H.....L...TT..#',
@@ -32,7 +32,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'rota-1': {
-    id: 'rota-1', name: 'Rota do Parque — Floresta de Musgo de Madureira', w: 20, h: 14, ground: 0x7ec850,
+    id: 'rota-1', name: 'Rota 1 — Bosque Musgoso', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#TT.ssssss.TT.g....#',
@@ -51,7 +51,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'cidade-pedra': {
-    id: 'cidade-pedra', name: 'Cascadura — Cidade Pedra', w: 20, h: 14, ground: 0x7ec850,
+    id: 'cidade-pedra', name: 'Cidade Pedrálva', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#..H.......G..H....#',
@@ -70,7 +70,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'cidade-cascata': {
-    id: 'cidade-cascata', name: 'Parque Madureira — Cidade Cascata', w: 20, h: 14, ground: 0x7ec850,
+    id: 'cidade-cascata', name: 'Cidade Cascália', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#..H.G......w.w....#',
@@ -89,7 +89,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'torre-ecos': {
-    id: 'torre-ecos', name: 'Torre dos Ecos — Viaduto de Madureira', w: 16, h: 12, ground: 0x7ec850,
+    id: 'torre-ecos', name: 'Torre dos Ecos', w: 16, h: 12, ground: 0x7ec850,
     rows: [
       '########D#######',
       '#..E....p......#',
@@ -106,7 +106,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'estrada-vitoria': {
-    id: 'estrada-vitoria', name: 'Estrada do Portela — Estrada da Vitória', w: 20, h: 14, ground: 0x7ec850,
+    id: 'estrada-vitoria', name: 'Estrada da Vitória', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#..#....#..s.......#',
@@ -125,7 +125,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'liga': {
-    id: 'liga', name: 'Liga dos Campeões — Maracanã', w: 16, h: 12, ground: 0x7ec850,
+    id: 'liga', name: 'Liga dos Campeões — Planalto Coroa', w: 16, h: 12, ground: 0x7ec850,
     rows: [
       '########D#######',
       '#........p.G...#',
@@ -154,14 +154,14 @@ export const MAP_ORDER = [
 export interface MapMeta { label: string; wild: string; gym?: number; region: 1 | 2; kind: 'city' | 'route' | 'league' | 'special'; needBadges?: number; needFlag?: { flag: string; msg: string } }
 /** Nome exibido, tabela de encontros, ginásio e trava de passagem de cada mapa. */
 export const MAP_META: Record<string, MapMeta> = {
-  'quarto': { label: 'Madureira — Rua Firmino Fragoso', wild: 'Madureira — Rua Firmino Fragoso', region: 1, kind: 'special' },
-  'vila-aurora': { label: 'Madureira — Rua Firmino Fragoso', wild: 'Madureira — Rua Firmino Fragoso', region: 1, kind: 'city' },
-  'rota-1': { label: 'Floresta de Musgo do Parque Madureira', wild: 'Madureira — Rua Firmino Fragoso', region: 1, kind: 'route' },
-  'cidade-pedra': { label: 'Cascadura — Cidade Pedra', wild: 'Cascadura — Cidade Pedra', gym: 1, needBadges: 1, region: 1, kind: 'city' },
-  'cidade-cascata': { label: 'Parque Madureira — Cidade Cascata', wild: 'Parque Madureira — Cidade Cascata', gym: 2, needBadges: 2, region: 1, kind: 'city' },
-  'torre-ecos': { label: 'Torre dos Ecos — Viaduto de Madureira', wild: 'Estação Madureira — Cidade Relâmpago', region: 1, kind: 'special' },
-  'estrada-vitoria': { label: 'Estrada do Portela — Estrada da Vitória', wild: 'Cidade do Pampa — Rio Grande do Sul (RS)', needBadges: 8, region: 1, kind: 'route' },
-  'liga': { label: 'Liga dos Campeões — Maracanã', wild: 'Cidade do Pampa — Rio Grande do Sul (RS)', needFlag: { flag: 'champion', msg: 'O caminho para o Norte só abre para quem é Campeão da Liga. Vença o Campeão do Maracanã primeiro!' }, region: 1, kind: 'league' },
+  'quarto': { label: 'Vila Aurora', wild: 'Vila Aurora', region: 1, kind: 'special' },
+  'vila-aurora': { label: 'Vila Aurora', wild: 'Vila Aurora', region: 1, kind: 'city' },
+  'rota-1': { label: 'Bosque Musgoso', wild: 'Vila Aurora', region: 1, kind: 'route' },
+  'cidade-pedra': { label: 'Cidade Pedrálva', wild: 'Cidade Pedrálva', gym: 1, needBadges: 1, region: 1, kind: 'city' },
+  'cidade-cascata': { label: 'Cidade Cascália', wild: 'Cidade Cascália', gym: 2, needBadges: 2, region: 1, kind: 'city' },
+  'torre-ecos': { label: 'Torre dos Ecos', wild: 'Cidade Faiscária', region: 1, kind: 'special' },
+  'estrada-vitoria': { label: 'Estrada da Vitória', wild: 'Cidade Terravela', needBadges: 8, region: 1, kind: 'route' },
+  'liga': { label: 'Liga dos Campeões — Planalto Coroa', wild: 'Cidade Terravela', needFlag: { flag: 'champion', msg: 'O caminho para o Norte só abre para quem é Campeão da Liga. Vença o Campeão do Planalto Coroa primeiro!' }, region: 1, kind: 'league' },
 };
 Object.values(GENERATED_NODES).forEach((n: ChainNode) => {
   MAP_META[n.id] = { label: n.name, wild: n.wild, gym: n.gym, needBadges: n.id === 'estrada-suprema' ? 16 : n.needBadges, region: n.region, kind: n.kind };
@@ -177,14 +177,14 @@ export function isGrass(ch: string): boolean { return ch === 'g'; }
 /** Placas e banner de rota (referência 1): o que a placa diz e de onde para onde vai cada mapa. */
 export interface RouteInfo { sign: string; from: string; to: string; }
 export const ROUTE_INFO: Record<string, RouteInfo> = {
-  'quarto': { sign: 'Placa: Rua Firmino Fragoso, Madureira. Sua casa fica aqui, e o Laboratório do Professor Cedro é logo ao sul.', from: 'Quarto — Rua Firmino Fragoso', to: 'Madureira — Rua Firmino Fragoso' },
-  'vila-aurora': { sign: 'Placa: Rua Firmino Fragoso → Laboratório do Professor Cedro, ao norte. O Centro Kibo fica no meio da vila.', from: 'Quarto — Rua Firmino Fragoso', to: 'Madureira — Rua Firmino Fragoso' },
-  'rota-1': { sign: 'Placa: Rota do Parque → Cascadura — Cidade Pedra. Cuidado com a grama alta, tem KiboMon selvagem!', from: 'Madureira — Rua Firmino Fragoso', to: 'Rota do Parque — Floresta de Musgo' },
-  'cidade-pedra': { sign: 'Placa: Cascadura → Parque Madureira. O ginásio de Rocha é logo ali, esculpido na pedreira.', from: 'Rota do Parque', to: 'Cascadura — Cidade Pedra' },
-  'cidade-cascata': { sign: 'Placa: Parque Madureira → Estação Madureira. O lago e as cascatas ficam ao norte do parque.', from: 'Cascadura — Cidade Pedra', to: 'Parque Madureira — Cidade Cascata' },
-  'torre-ecos': { sign: 'Placa: Torre dos Ecos — Viaduto de Madureira. Dizem que a torre canta quando o vento passa.', from: 'Parque Madureira', to: 'Torre dos Ecos — Viaduto de Madureira' },
-  'estrada-vitoria': { sign: 'Placa: Estrada do Portela → Liga dos Campeões — Maracanã. Só os 8 insígnias passam daqui!', from: 'Torre dos Ecos', to: 'Estrada da Vitória — Estrada do Portela' },
-  'liga': { sign: 'Placa: Liga dos Campeões — Maracanã. A Elite dos 4 e o Campeão esperam por você.', from: 'Estrada da Vitória', to: 'Liga dos Campeões — Maracanã' },
+  'quarto': { sign: 'Placa: Vila Aurora. Sua casa fica aqui, e o Laboratório do Professor Cedro é logo ao sul.', from: 'Quarto — Vila Aurora', to: 'Vila Aurora' },
+  'vila-aurora': { sign: 'Placa: Vila Aurora → Laboratório do Professor Cedro, ao norte. O Centro Kibo fica no meio da vila.', from: 'Quarto — Vila Aurora', to: 'Vila Aurora' },
+  'rota-1': { sign: 'Placa: Rota do Parque → Cidade Pedrálva. Cuidado com a grama alta, tem KiboMon selvagem!', from: 'Vila Aurora', to: 'Rota do Parque — Floresta de Musgo' },
+  'cidade-pedra': { sign: 'Placa: Pedrálva → Cidade Cascália. O ginásio de Rocha é logo ali, esculpido na pedreira.', from: 'Rota do Parque', to: 'Cidade Pedrálva' },
+  'cidade-cascata': { sign: 'Placa: Cidade Cascália → Cidade Faiscária. O lago e as cascatas ficam ao norte do parque.', from: 'Cidade Pedrálva', to: 'Cidade Cascália' },
+  'torre-ecos': { sign: 'Placa: Torre dos Ecos. Dizem que a torre canta quando o vento passa.', from: 'Cidade Cascália', to: 'Torre dos Ecos' },
+  'estrada-vitoria': { sign: 'Placa: Estrada da Vitória → Liga dos Campeões — Planalto Coroa. Só os 8 insígnias passam daqui!', from: 'Torre dos Ecos', to: 'Estrada da Vitória — Estrada da Vitória' },
+  'liga': { sign: 'Placa: Liga dos Campeões — Planalto Coroa. A Elite dos 4 e o Campeão esperam por você.', from: 'Estrada da Vitória', to: 'Liga dos Campeões — Planalto Coroa' },
 };
 MAP_ORDER.forEach((id, i) => {
   const n = GENERATED_NODES[id]; if (!n) return;

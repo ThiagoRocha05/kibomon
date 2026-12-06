@@ -36,7 +36,7 @@ export function defaultState(): GameState {
     playerName: 'Kibo', rivalName: 'Caio', appearance: defaultAppearance(), started: false, introDone: false, starterChosen: false, rivalBeaten: false,
     badges: [], money: 1000, orbes: 5, potions: 3, party: [], box: [], seen: [], caught: [],
     mapId: 'quarto', x: 5, y: 5, guided: true, narrationOn: false, volume: 0.5,
-    questsDone: [], flags: {}, currentCity: 'Madureira — Rua Firmino Fragoso', playtimeMin: 0,
+    questsDone: [], flags: {}, currentCity: 'Vila Aurora', playtimeMin: 0,
     captureStreak: 0, bestStreak: 0, shinyCount: 0, solvedPuzzles: [],
   };
 }

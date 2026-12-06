@@ -1,6 +1,6 @@
 // KiboDex da Região 2: #153 a #251. 99 criaturas 100% originais, inspiradas na fauna,
-// no folclore e nas paisagens do Brasil (Amazônia, Cerrado, Pantanal, Paraty, Bahia,
-// Vale do Aço, Serra da Mantiqueira e Foz do Iguaçu). Nada aqui vem de outra franquia.
+// no folclore e em paisagens inventadas (floresta, cerrado, alagados, costa,
+// cidade do aço, serra gelada e cataratas). Nada aqui vem de outra franquia.
 // Os dados de cada criatura saem de uma tabela compacta (nome, tipo, habitat, texto),
 // e os números (status, golpes, paleta, evolução) são calculados por regra, de forma
 // determinística, para o balanceamento ficar previsível.
@@ -10,14 +10,14 @@ import { TYPE_COLORS, MOVES } from './moves';
 type Spec = { names: string[]; types: KiboType[]; habitat: string; flavor: string; tail: string };
 
 export const R2_HABITATS = {
-  AM: 'Floresta Verde — Amazônia',
-  DF: 'Cidade das Nuvens — Brasília',
-  PT: 'Pantanal Dourado',
-  PY: 'Cidade das Lendas — Paraty',
-  BA: 'Cidade da Capoeira — Salvador',
-  VR: 'Cidade do Aço — Volta Redonda',
-  CJ: 'Neblina — Campos do Jordão',
-  FZ: 'Cidade das Cataratas — Foz do Iguaçu',
+  AM: 'Cidade Copaíra',
+  DF: 'Cidade Nimbária',
+  PT: 'Cidade Alagária',
+  PY: 'Cidade Velária',
+  BA: 'Cidade Gingara',
+  VR: 'Cidade Ferrâmia',
+  CJ: 'Cidade Neblinara',
+  FZ: 'Cidade Quedália',
 } as const;
 const H = R2_HABITATS;
 
@@ -52,7 +52,7 @@ const SPECS: Spec[] = [
   { names: ['Lobisinho', 'Lobisomão'], types: ['Fantasma', 'Sombrio'], habitat: H.PY, flavor: 'Um lobinho que só aparece em noite de lua cheia e morre de vergonha de aparecer.', tail: 'Quando uiva, a lua desce um pouquinho.' },
   { names: ['Curupirinha', 'Curupirão'], types: ['Planta', 'Fantasma'], habitat: H.PY, flavor: 'Uma criaturinha de pés virados para trás, que confunde quem tenta seguir.', tail: 'Quem respeita a mata ganha o caminho de volta.' },
   { names: ['Axezinho', 'Axeron'], types: ['Fada', 'Lutador'], habitat: H.BA, flavor: 'Uma fadinha de fitas coloridas que abençoa quem sai de casa.', tail: 'O sorriso dele vale por mil proteções.' },
-  { names: ['Coralito', 'Coralão'], types: ['Água', 'Fada'], habitat: H.BA, flavor: 'Um coral que canta baixinho nas marés de Salvador.', tail: 'Os peixes fazem fila para dormir ao lado dele.' },
+  { names: ['Coralito', 'Coralão'], types: ['Água', 'Fada'], habitat: H.BA, flavor: 'Um coral que canta baixinho nas marés da Costa Turquesa.', tail: 'Os peixes fazem fila para dormir ao lado dele.' },
   { names: ['Forjinha', 'Forjão'], types: ['Metálico', 'Fogo'], habitat: H.VR, flavor: 'Uma faísca de siderúrgica que sonha em virar espada.', tail: 'O martelo dele nunca erra o prego.' },
   { names: ['Soldadim', 'Soldadão'], types: ['Metálico', 'Lutador'], habitat: H.VR, flavor: 'Um bichinho de armadura que bate continência até para borboleta.', tail: 'Ninguém passa pelo portão enquanto ele estiver de plantão.' },
   { names: ['Pinheirinho', 'Pinheirão'], types: ['Planta', 'Gelo'], habitat: H.CJ, flavor: 'Um pinheirinho que usa gorro de neve o ano inteiro.', tail: 'Na noite de inverno, ele vira árvore de luz.' },
