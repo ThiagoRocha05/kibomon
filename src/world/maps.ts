@@ -51,7 +51,7 @@ const HAND_MAPS: Record<string, MapDef> = {
     ],
   },
   'cidade-pedra': {
-    id: 'cidade-pedra', name: 'Cidade Pedrálva', w: 20, h: 14, ground: 0x7ec850,
+    id: 'cidade-pedra', name: 'Cidade Pedrivale', w: 20, h: 14, ground: 0x7ec850,
     rows: [
       '#########D##########',
       '#..H.......G..H....#',
@@ -157,7 +157,7 @@ export const MAP_META: Record<string, MapMeta> = {
   'quarto': { label: 'Vila Aurora', wild: 'Vila Aurora', region: 1, kind: 'special' },
   'vila-aurora': { label: 'Vila Aurora', wild: 'Vila Aurora', region: 1, kind: 'city' },
   'rota-1': { label: 'Bosque Musgoso', wild: 'Vila Aurora', region: 1, kind: 'route' },
-  'cidade-pedra': { label: 'Cidade Pedrálva', wild: 'Cidade Pedrálva', gym: 1, needBadges: 1, region: 1, kind: 'city' },
+  'cidade-pedra': { label: 'Cidade Pedrivale', wild: 'Cidade Pedrivale', gym: 1, needBadges: 1, region: 1, kind: 'city' },
   'cidade-cascata': { label: 'Cidade Cascália', wild: 'Cidade Cascália', gym: 2, needBadges: 2, region: 1, kind: 'city' },
   'torre-ecos': { label: 'Torre dos Ecos', wild: 'Cidade Faiscária', region: 1, kind: 'special' },
   'estrada-vitoria': { label: 'Estrada da Vitória', wild: 'Cidade Terravela', needBadges: 8, region: 1, kind: 'route' },
@@ -179,9 +179,9 @@ export interface RouteInfo { sign: string; from: string; to: string; }
 export const ROUTE_INFO: Record<string, RouteInfo> = {
   'quarto': { sign: 'Placa: Vila Aurora. Sua casa fica aqui, e o Laboratório do Professor Cedro é logo ao sul.', from: 'Quarto — Vila Aurora', to: 'Vila Aurora' },
   'vila-aurora': { sign: 'Placa: Vila Aurora → Laboratório do Professor Cedro, ao norte. O Centro Kibo fica no meio da vila.', from: 'Quarto — Vila Aurora', to: 'Vila Aurora' },
-  'rota-1': { sign: 'Placa: Rota do Parque → Cidade Pedrálva. Cuidado com a grama alta, tem KiboMon selvagem!', from: 'Vila Aurora', to: 'Rota do Parque — Floresta de Musgo' },
-  'cidade-pedra': { sign: 'Placa: Pedrálva → Cidade Cascália. O ginásio de Rocha é logo ali, esculpido na pedreira.', from: 'Rota do Parque', to: 'Cidade Pedrálva' },
-  'cidade-cascata': { sign: 'Placa: Cidade Cascália → Cidade Faiscária. O lago e as cascatas ficam ao norte do parque.', from: 'Cidade Pedrálva', to: 'Cidade Cascália' },
+  'rota-1': { sign: 'Placa: Bosque Musgoso → Cidade Pedrivale. Cuidado com a grama alta, tem KiboMon selvagem!', from: 'Vila Aurora', to: 'Rota do Parque — Floresta de Musgo' },
+  'cidade-pedra': { sign: 'Placa: Pedrivale → Cidade Cascália. O ginásio de Rocha é logo ali, esculpido na pedreira.', from: 'Rota do Parque', to: 'Cidade Pedrivale' },
+  'cidade-cascata': { sign: 'Placa: Cidade Cascália → Cidade Faiscária. O lago e as cascatas ficam ao norte do parque.', from: 'Cidade Pedrivale', to: 'Cidade Cascália' },
   'torre-ecos': { sign: 'Placa: Torre dos Ecos. Dizem que a torre canta quando o vento passa.', from: 'Cidade Cascália', to: 'Torre dos Ecos' },
   'estrada-vitoria': { sign: 'Placa: Estrada da Vitória → Liga dos Campeões — Planalto Coroa. Só os 8 insígnias passam daqui!', from: 'Torre dos Ecos', to: 'Estrada da Vitória — Estrada da Vitória' },
   'liga': { sign: 'Placa: Liga dos Campeões — Planalto Coroa. A Elite dos 4 e o Campeão esperam por você.', from: 'Estrada da Vitória', to: 'Liga dos Campeões — Planalto Coroa' },

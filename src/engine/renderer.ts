@@ -187,7 +187,8 @@ export class WorldRenderer {
     for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
       const c = this.at(x, y); if (!isBld(c)) continue;
       const kind: DecorKind = c === 'H' && has('mailbox') ? 'mailbox' : has('pot') ? 'pot' : st.decor[0];
-      add(x - 1, y, kind);
+      // dois tiles à esquerda: o sprite do prédio cobre parte do tile x-1 e esconderia o enfeite (parede invisível)
+      add(x - 2, y, kind);
     }
     // postes ao longo do piso
     const light: DecorKind | null = has('lamp') ? 'lamp' : has('lantern') ? 'lantern' : null;

@@ -138,7 +138,7 @@ export class Game {
     });
   }
   private beginAdventure() {
-    ui.showDialog([`Ótimo, ${this.state.playerName}! E o seu Rival se chama ${this.state.rivalName}.`, PROFESSOR_LINES.mother, 'Você acordou no seu quarto, na Vila Aurora. O PC pisca no canto. A TV fala de KiboMons raros. Desça e fale com sua mãe!'], 'Professor Cedro', () => { this.save(); this.refreshHUD(); if (this.state.guided) ui.showBanner('Siga para o Sul até o Laboratório do Professor Cedro'); });
+    ui.showDialog([`Ótimo, ${this.state.playerName}! E o seu Rival se chama ${this.state.rivalName}.`, PROFESSOR_LINES.mother, 'Você acordou no seu quarto, na Vila Aurora. O PC pisca no canto. A TV fala de KiboMons raros. Desça e fale com sua mãe!'], 'Professor Cedro', () => { this.save(); this.refreshHUD(); if (this.state.guided) ui.showBanner('Desça e siga para o Norte até o Laboratório do Professor Cedro'); });
     this.narrate(`Bem-vindo, ${this.state.playerName}! Sua jornada começa agora, na Vila Aurora.`);
   }
 
@@ -240,7 +240,8 @@ export class Game {
     const city = MAP_META[next]?.kind === 'city' ? CITIES.find(c => c.id === next) : undefined;
     const msg = `Você chegou a ${this.state.currentCity}! ${city?.desc || ''}`;
     // Banner verde de rota (referência 1): de onde você veio, para onde você vai.
-    ui.showRouteBanner(ROUTE_INFO[prevId]?.from || prevId, ROUTE_INFO[next]?.to || this.state.currentCity, goingSouth ? 'down' : 'up');
+    // de onde: o mapa que acabou de ficar para trás (ROUTE_INFO.from é a origem do mapa anterior, não ele)
+    ui.showRouteBanner(MAPS[prevId]?.name || prevId, MAPS[next]?.name || this.state.currentCity, goingSouth ? 'down' : 'up');
     // Primeira chegada à vila: a câmera desce do céu até você (vídeo de referência).
     if (next === 'vila-aurora' && prevId === 'quarto') { try { this.renderer.beginPan(this.state.x, this.state.y); } catch { /* sem WebGL, segue o jogo */ } }
     this.narrate(msg);
@@ -264,7 +265,7 @@ export class Game {
   private gateMessage(): string | null {
     const g = exitGate(this.state.mapId);
     if (g.flag && !this.state.flags[g.flag.flag]) return g.flag.msg;
-    if (g.badges && this.state.badges.length < g.badges) return `Guarda: "Só passa quem tem ${g.badges} insígnias. Você tem ${this.state.badges.length}. Enfrente o líder do ginásio da cidade!"`;
+    if (g.badges && this.state.badges.length < g.badges) return `Guarda: "Só passa quem tem ${g.badges} ${g.badges === 1 ? 'insígnia' : 'insígnias'}. Você tem ${this.state.badges.length}. Enfrente o líder do ginásio da cidade!"`;
     return null;
   }
   /** Tile andável mais próximo de (x, y), fora de NPC, para nascer no mapa sem ficar preso. */
@@ -600,14 +601,16 @@ export class Game {
       return;
     }
     const player = this.state.party[0];
+    // nome guardado antes do XP: gainXp troca o id quando evolui
+    const oldName = getKiboMon(player.id).name;
     const xp = 30 + b.enemy.level * 8; const r = gainXp(player, xp);
     this.state.money += b.isWild ? 0 : 200 + b.enemy.level * 10;
-    let msg = `Vitória! ${getKiboMon(player.id).name} ganhou ${xp} de XP.`;
+    let msg = `Vitória! ${oldName} ganhou ${xp} de XP.`;
     if (r.leveled) msg += ` Subiu para o Nv.${r.newLevel}!`;
-    if (r.evolvedTo) { const e = getKiboMon(r.evolvedTo); msg += ` O quê? ${getKiboMon(player.id).name} evoluiu para ${e.name}!`; toast(`Evolução! Agora é ${e.name}!`); }
+    if (r.evolvedTo) { const e = getKiboMon(r.evolvedTo); msg += ` O quê? ${oldName} evoluiu para ${e.name}!`; toast(`Evolução! Agora é ${e.name}!`); }
     this.setLog(msg); audio.fanfare();
     window.setTimeout(() => {
-      if (b.isRival) { this.state.rivalBeaten = true; this.state.questsDone.push('q3'); narration.speakBattle('Você venceu seu Rival! Que batalha incrível!', 'final'); ui.showDialog([`${this.state.rivalName}: "Argh! Você teve sorte dessa vez... Mas eu vou treinar e te vencer na Liga!"`, 'Professor Cedro: "Parabéns! Agora o mundo é seu. Vá para a Floresta de Musgo e siga para a Cidade Pedrálva!"'], this.state.rivalName, () => this.endBattle(true)); }
+      if (b.isRival) { this.state.rivalBeaten = true; this.state.questsDone.push('q3'); narration.speakBattle('Você venceu seu Rival! Que batalha incrível!', 'final'); ui.showDialog([`${this.state.rivalName}: "Argh! Você teve sorte dessa vez... Mas eu vou treinar e te vencer na Liga!"`, 'Professor Cedro: "Parabéns! Agora o mundo é seu. Vá pelo Bosque Musgoso e siga para a Cidade Pedrivale!"'], this.state.rivalName, () => this.endBattle(true)); }
       else if (b.gymId) { const gym = GYMS.find(g => g.id === b.gymId)!; this.state.badges.push(gym.id); audio.badge(); narration.speakBattle(`Você conquistou a ${gym.badge}!`, 'final'); ui.showDialog([`${gym.leader}: "Incrível! Você merece a ${gym.badge}!"`, `Você recebeu a ${gym.badge}! ${gym.badgeDesc}`, `Técnica Oculta liberada: ${gym.hm}!`], gym.leader, () => this.endBattle(true)); }
       else if (b.eliteIdx !== undefined) { this.state.flags[b.league === 2 ? `e2_${b.eliteIdx}` : `elite${b.eliteIdx}`] = true; this.endBattle(true); if (b.eliteIdx === 3) this.championBattle(b.league === 2 ? 2 : 1); }
       else if (b.isChampion) {

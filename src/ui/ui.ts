@@ -4,7 +4,8 @@ import { badgeGoal } from '../data/world';
 import { sprite, kiboOrbeSprite } from '../engine/sprites';
 import { getMove, maxPP, effectiveness, TYPE_COLORS } from '../data/moves';
 import type { PartyMon } from '../battle/battle';
-import { movesFor } from '../battle/battle';
+import { movesFor, xpNeeded } from '../battle/battle';
+import { battleBackdrop, battlePlatform, type ArenaTheme } from '../engine/battlebg';
 import type { GameState } from '../engine/state';
 
 export function el(id: string): HTMLElement { return document.getElementById(id)!; }
@@ -17,6 +18,9 @@ const CRY_BY_TYPE: Record<string, string> = {
   Voador: 'Piu piu!', Normal: 'Au au!', Lutador: 'Hya!', Fantasma: 'Buuu!', Dragão: 'ROAAR!',
   Metálico: 'Clang!', Fada: 'Lalala!', Sombrio: '...', Cósmico: 'Shhh...',
 };
+
+/** Cenário de cada mapa na batalha (o que não está aqui é campo verde). */
+const ARENA_THEME: Record<string, string> = { 'cidade-pedra': 'pedra', 'cidade-cascata': 'agua', 'torre-ecos': 'noite', 'liga': 'noite', 'estrada-vitoria': 'sertao', 'cidade-lendas': 'noite', 'cidade-mente': 'noite', 'cidade-aco': 'pedra', 'rota-13': 'pedra', 'cidade-toxica': 'pedra', 'rota-14': 'neve', 'cidade-neblina': 'neve', 'rota-12': 'praia', 'cidade-capoeira': 'praia', 'rota-10': 'sertao', 'estrada-federal': 'sertao', 'cidade-vulcao': 'sertao', 'rota-7': 'sertao', 'cidade-pantanal': 'agua', 'rota-11': 'agua', 'cidade-cataratas': 'agua', 'liga-suprema': 'noite' };
 
 export class UI {
   private dialogIdx = 0; private dialogLines: string[] = []; private dialogCb: (() => void) | null = null;
@@ -216,70 +220,152 @@ export class UI {
     party: PartyMon[]; isTrainer: boolean; mapId: string; pp: Record<string, number>;
     onMove: (move: string) => void; onCapture: () => void; onPotion: () => void; onRun: () => void; onSwitch: (idx: number) => void;
   }) {
-    const b = el('battle'); b.classList.add('show');
-    const firstRender = !this.lastBattleOpts;
+    // Batalha em tela cheia, no layout clássico dos RPGs de monstrinhos (e do Luzaria):
+    // rival no alto à direita com a caixa dele no alto à esquerda; seu parceiro de costas
+    // embaixo à esquerda com a caixa dele à direita; texto embaixo à esquerda e menu 2x2 à direita.
+    // A cena é montada uma vez por batalha; depois só mudam HP, texto e painel, para as
+    // barras descerem animadas e os golpes tremerem e piscarem o bicho atingido.
+    const b = el('battle'); b.classList.add('show', 'pk');
+    const first = !this.lastBattleOpts || !b.querySelector('.pk-scene');
+    const prev = this.lastBattleOpts;
     this.lastBattleOpts = opts;
-    // arena com a cor do lugar onde a luta começou (versão barata da arena por bioma)
-    const arenaTheme: Record<string, string> = { 'cidade-pedra': 'pedra', 'cidade-cascata': 'agua', 'torre-ecos': 'noite', 'liga': 'noite', 'estrada-vitoria': 'sertao', 'cidade-lendas': 'noite', 'cidade-mente': 'noite', 'cidade-aco': 'pedra', 'rota-13': 'pedra', 'cidade-toxica': 'pedra', 'rota-14': 'neve', 'cidade-neblina': 'neve', 'rota-12': 'praia', 'cidade-capoeira': 'praia', 'rota-10': 'sertao', 'estrada-federal': 'sertao', 'cidade-vulcao': 'sertao', 'rota-7': 'sertao', 'cidade-pantanal': 'agua', 'rota-11': 'agua', 'cidade-cataratas': 'agua' };
-    const theme = arenaTheme[opts.mapId] || 'floresta';
     const pd = getKiboMon(opts.player.id); const ed = getKiboMon(opts.enemy.id);
     const enemyPct = Math.max(0, opts.enemy.hp / opts.enemy.maxHp);
     const playerPct = Math.max(0, opts.player.hp / opts.player.maxHp);
     const enemyWeak = enemyPct < 0.35;
-    const hpColor = (pct: number) => pct > 0.5 ? '#22c55e' : pct > 0.25 ? '#eab308' : '#ef4444';
-    const balloon = (d: { name: string }, m: PartyMon, pct: number) => `<div class="hp-balloon hp-ds"><div class="hp-ds-head"><b>${d.name}</b><span class="hp-lv">Nv.${m.level}</span></div><div class="hp-ds-bar"><span class="hp-label">HP</span><div class="hpbar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></div></div><small>HP ${m.hp}/${m.maxHp}</small></div>`;
-    let actionsHtml = '';
-    if (this.battleView === 'moves') {
-      // Tela de golpes estilo Diamond DS (referência 3): pergunta, 4 botões 2x2
-      // com tipo, nome e PP, e Cancelar embaixo.
-      const moves = movesFor(opts.player);
-      const moveBtns = moves.map((mv) => { const md = getMove(mv); const eff = effectiveness(md.type, ed.types); const hot = opts.guided && eff >= 2; const weak = opts.guided && eff === 0; const pp = opts.pp[mv] ?? maxPP(mv); const max = maxPP(mv); const out = pp <= 0; return `<button class="move-btn ds-move ${hot ? 'super' : ''} ${weak ? 'weak' : ''} ${out ? 'no-pp' : ''}" data-move="${mv}" ${out ? 'disabled' : ''}><span class="move-type" style="background:${TYPE_COLORS[md.type] || '#999'}">${md.type}</span><span class="move-name">${mv}</span><span class="move-pp">PP ${pp}/${max}</span>${hot ? '<span class="move-eff">★ SUPER EFICAZ!</span>' : ''}${weak ? '<span class="move-eff">✖ não afeta</span>' : ''}${out ? '<span class="move-eff">Sem PP!</span>' : ''}</button>`; }).join('');
-      actionsHtml = `<div class="battle-moves ds-moves">${moveBtns}</div><button class="battle-cancel" data-view="actions">Cancelar</button>`;
-    } else if (this.battleView === 'team') {
-      const rows = opts.party.map((p, i) => { const d = getKiboMon(p.id); const pct = Math.max(0, p.hp / p.maxHp); const dis = i === 0 || p.hp <= 0; return `<button class="team-row" data-switch="${i}" ${dis ? 'disabled' : ''}><img src="${sprite(p.id, 'icon')}" alt="" /><b>${d.name} Nv.${p.level}</b><span class="hpbar"><i style="width:${pct * 100}%;background:${hpColor(pct)}"></i></span><small>HP ${p.hp}/${p.maxHp}${i === 0 ? ' • em batalha' : ''}${p.hp <= 0 ? ' • desmaiado' : ''}</small></button>`; }).join('');
-      actionsHtml = `<div class="team-list">${rows}</div><button class="battle-back" data-view="actions">← Voltar</button>`;
-    } else if (this.battleView === 'items') {
-      actionsHtml = `<div class="battle-moves">
-        <button class="move-btn" data-item="potion">🧪 Poção x${opts.potions}<span>Cura 20 de HP (gasta o turno)</span></button>
-        <button class="move-btn ${enemyWeak && !opts.isTrainer ? 'super' : ''}" data-item="capture" ${opts.isTrainer ? 'disabled' : ''}>🔮 Capturar (KiboOrbe x${opts.orbes})<span>${opts.isTrainer ? 'Não dá para capturar o KiboMon de um treinador' : 'A KiboOrbe captura!'}</span></button>
-      </div><button class="battle-back" data-view="actions">← Voltar</button>`;
-    } else {
-      actionsHtml = `<div class="battle-actions-grid">
-        <button class="action-btn act-fight" data-view="moves">⚔️ Lutar</button>
-        <button class="action-btn act-team" data-view="team">👥 Equipe</button>
-        <button class="action-btn act-items" data-view="items">🎒 Itens</button>
-        <button class="action-btn act-run" data-run="1" ${opts.isTrainer ? 'disabled title="Não dá para fugir de uma batalha de treinador"' : ''}>🏃 Fugir</button>
-      </div>
-      <button id="bt-cap" class="capture-btn ${enemyWeak && !opts.isTrainer ? 'capture-hot' : ''}" ${opts.isTrainer ? 'disabled' : ''}>${enemyWeak && !opts.isTrainer ? '🔮 Capturar agora, chance alta! ' : '🔮 Capturar '} (KiboOrbe x${opts.orbes})${opts.isTrainer ? ' — não dá para capturar o KiboMon de um treinador' : ''}</button>`;
+    const hpCls = (pct: number) => pct > 0.5 ? 'hp-g' : pct > 0.2 ? 'hp-y' : 'hp-r';
+    if (first) {
+      const theme = (ARENA_THEME[opts.mapId] || 'floresta') as ArenaTheme;
+      const portrait = window.innerHeight > window.innerWidth || window.innerWidth <= 700;
+      const sceneAspect = window.innerWidth / Math.max(200, window.innerHeight * (portrait ? 0.62 : 0.7));
+      b.innerHTML = `<div class="battle-wipe" aria-hidden="true"><i></i><i></i></div>
+        <div class="pk-scene" style="background-image:url(${battleBackdrop(theme, sceneAspect)})">
+          <div class="pk-info pk-info-e"><div class="pk-name"><b data-f="ename"></b><span data-f="elv"></span></div><div class="pk-hp"><em>HP</em><div class="pk-bar"><i data-f="ebar"></i></div></div></div>
+          <div class="pk-side pk-side-e b-side b-enemy-side"><img class="pk-plat" src="${battlePlatform(theme, 'enemy')}" alt="" /><div class="b-sprite-wrap"><div class="pk-bob"><img class="b-sprite-enemy" data-f="eimg" alt="" /></div></div><div class="pk-cry" data-f="cry"></div></div>
+          <div class="pk-side pk-side-p b-side b-player-side"><img class="pk-plat" src="${battlePlatform(theme, 'player')}" alt="" /><div class="b-sprite-wrap"><div class="pk-bob"><img class="b-sprite-player" data-f="pimg" alt="" /></div></div></div>
+          <div class="pk-info pk-info-p"><div class="pk-name"><b data-f="pname"></b><span data-f="plv"></span></div><div class="pk-hp"><em>HP</em><div class="pk-bar"><i data-f="pbar"></i></div></div><div class="pk-num" data-f="pnum"></div><div class="pk-xp"><em>EXP</em><div class="pk-xbar"><i data-f="xbar"></i></div></div></div>
+          <div class="pk-trainer" data-f="tname"></div>
+        </div>
+        <div class="pk-panel"><div class="pk-text" data-f="log"></div><div class="pk-menu" data-f="menu"></div></div>`;
+      b.classList.add('pk-enter');
+      window.setTimeout(() => b.classList.remove('pk-enter'), 1300);
     }
-    // Pergunta estilo DS (referência 3) na tela de golpes: "O que {parceiro} vai fazer?"
-    const prompt = this.battleView === 'moves' ? `O que ${pd.name} vai fazer?` : opts.log;
-    // Arena estilo DS (v6): grade 2x2 — balão do rival + rival em cima,
-    // parceiro de costas + balão embaixo. Cabe inteira em 100dvh, sem corte:
-    // os botões Lutar / Equipe / Itens / Fugir ficam sempre visíveis.
-    const cry = firstRender ? (CRY_BY_TYPE[ed.types[0]] || 'Grr!') : '';
-    const wipe = firstRender ? '<div class="battle-wipe" aria-hidden="true"><i></i><i></i></div>' : '';
-    b.innerHTML = `${wipe}<div class="battle-card arena-${theme} ${firstRender ? 'card-in' : ''}">
-      <div class="battle-context">${opts.enemyName}</div>
-      <div class="battle-arena ds-arena">
-        <div class="ds-cell ds-eb">${balloon(ed, opts.enemy, enemyPct)}</div>
-        <div class="b-side b-enemy-side ds-cell ds-es"><div class="b-sprite-wrap"><img class="b-sprite-enemy" src="${sprite(opts.enemy.id, 'front')}" alt="${ed.name}" /><div class="platform"></div></div>${cry ? `<div class="battle-cry">${cry}</div>` : ''}</div>
-        <div class="b-side b-player-side ds-cell ds-ps"><div class="b-sprite-wrap"><img class="b-sprite-player" src="${sprite(opts.player.id, 'back')}" alt="${pd.name}" /><div class="platform"></div></div></div>
-        <div class="ds-cell ds-pb">${balloon(pd, opts.player, playerPct)}</div>
+    const f = (k: string) => b.querySelector(`[data-f="${k}"]`) as HTMLElement;
+    // troca de bicho (início, troca do jogador, próximo bicho do treinador): entrada animada daquele lado
+    const swap = (side: 'e' | 'p', id: number, view: 'front' | 'back') => {
+      const img = f(side === 'e' ? 'eimg' : 'pimg') as HTMLImageElement;
+      if (img.dataset.id === String(id)) return;
+      img.dataset.id = String(id); img.src = sprite(id, view);
+      const sideEl = b.querySelector(side === 'e' ? '.pk-side-e' : '.pk-side-p') as HTMLElement;
+      sideEl.classList.remove('pk-in', 'pk-faint'); void sideEl.offsetWidth; sideEl.classList.add('pk-in');
+      const bar = f(side === 'e' ? 'ebar' : 'pbar'); bar.style.transition = 'none';
+      if (side === 'e' && !first) { const c = f('cry'); c.textContent = CRY_BY_TYPE[ed.types[0]] || 'Grr!'; c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); }
+    };
+    swap('e', opts.enemy.id, 'front'); swap('p', opts.player.id, 'back');
+    if (first) { const c = f('cry'); c.textContent = CRY_BY_TYPE[ed.types[0]] || 'Grr!'; c.classList.add('show'); }
+    f('ename').textContent = ed.name; f('elv').textContent = `Nv${opts.enemy.level}`;
+    f('pname').textContent = opts.player.nickname || pd.name; f('plv').textContent = `Nv${opts.player.level}`;
+    f('pnum').textContent = `${Math.max(0, opts.player.hp)}/${opts.player.maxHp}`;
+    f('tname').textContent = opts.isTrainer ? opts.enemyName : '';
+    const setBar = (k: string, pct: number) => {
+      const bar = f(k);
+      requestAnimationFrame(() => { bar.style.transition = ''; bar.style.width = `${pct * 100}%`; bar.className = hpCls(pct); });
+    };
+    setBar('ebar', enemyPct); setBar('pbar', playerPct);
+    const xpPct = Math.min(1, Math.max(0, opts.player.xp / xpNeeded(opts.player.level)));
+    requestAnimationFrame(() => { f('xbar').style.width = `${xpPct * 100}%`; });
+    // golpe sofrido: o bicho pisca; HP zerado: desmaia descendo
+    if (prev && !first) {
+      if (prev.enemy === opts.enemy && opts.enemy.hp < (this.lastHp.e ?? opts.enemy.hp)) this.blink('.pk-side-e');
+      if (prev.player === opts.player && opts.player.hp < (this.lastHp.p ?? opts.player.hp)) this.blink('.pk-side-p');
+    }
+    (b.querySelector('.pk-side-e') as HTMLElement).classList.toggle('pk-faint', opts.enemy.hp <= 0);
+    (b.querySelector('.pk-side-p') as HTMLElement).classList.toggle('pk-faint', opts.player.hp <= 0);
+    this.lastHp = { e: opts.enemy.hp, p: opts.player.hp };
+    // painel de baixo
+    const log = f('log'); const menu = f('menu');
+    const panel = b.querySelector('.pk-panel') as HTMLElement;
+    panel.dataset.view = this.battleView;
+    let tip = '';
+    if (opts.guided && enemyWeak && !opts.isTrainer) tip = '<span class="pk-tip">Dica: o rival está fraco. Hora da KiboOrbe!</span>';
+    else if (opts.guided && playerPct < 0.35 && opts.potions > 0) tip = '<span class="pk-tip">Dica: seu parceiro está fraco. Use uma Poção em Itens.</span>';
+    let html = '';
+    if (this.battleView === 'moves') {
+      log.innerHTML = `O que ${opts.player.nickname || pd.name} vai fazer?`;
+      const moves = movesFor(opts.player);
+      const btns = moves.map((mv) => {
+        const md = getMove(mv); const eff = effectiveness(md.type, ed.types);
+        const pp = opts.pp[mv] ?? maxPP(mv); const max = maxPP(mv); const out = pp <= 0;
+        const badge = opts.guided ? (eff >= 2 ? '<i class="pk-eff up">SUPER!</i>' : eff === 0 ? '<i class="pk-eff no">NÃO AFETA</i>' : eff < 1 ? '<i class="pk-eff dn">FRACO</i>' : '') : '';
+        return `<button class="pk-btn pk-move move-btn" style="--tc:${TYPE_COLORS[md.type] || '#999'}" data-move="${mv}" ${out ? 'disabled' : ''}><span class="pk-mname">${mv}</span><span class="pk-mmeta"><span class="pk-type">${md.type}</span><span class="pk-pp">PP ${pp}/${max}</span></span>${badge}</button>`;
+      }).join('');
+      html = `<div class="pk-grid pk-moves">${btns}</div><button class="pk-btn pk-back" data-view="actions">Voltar</button>`;
+    } else if (this.battleView === 'team') {
+      log.innerHTML = 'Escolha quem entra na batalha.';
+      html = `<div class="pk-team">${opts.party.map((p, i) => { const d = getKiboMon(p.id); const pct = Math.max(0, p.hp / p.maxHp); const dis = i === 0 || p.hp <= 0; return `<button class="pk-btn pk-row" data-switch="${i}" ${dis ? 'disabled' : ''}><img src="${sprite(p.id, 'icon')}" alt="" /><span class="pk-rname">${p.nickname || d.name} <small>Nv${p.level}</small></span><span class="pk-bar mini"><i class="${hpCls(pct)}" style="width:${pct * 100}%"></i></span><small>${i === 0 ? 'em campo' : p.hp <= 0 ? 'desmaiado' : `${p.hp}/${p.maxHp}`}</small></button>`; }).join('')}</div><button class="pk-btn pk-back" data-view="actions">Voltar</button>`;
+    } else if (this.battleView === 'items') {
+      log.innerHTML = 'Mochila: escolha um item.';
+      html = `<div class="pk-grid pk-items">
+        <button class="pk-btn pk-item" data-item="potion" ${opts.potions <= 0 ? 'disabled' : ''}><b>Poção x${opts.potions}</b><small>Cura 20 de HP</small></button>
+        <button class="pk-btn pk-item ${enemyWeak && !opts.isTrainer ? 'hot' : ''}" data-item="capture" ${opts.isTrainer || opts.orbes <= 0 ? 'disabled' : ''}><b>KiboOrbe x${opts.orbes}</b><small>${opts.isTrainer ? 'Não dá em treinador' : 'Captura o rival'}</small></button>
+      </div><button class="pk-btn pk-back" data-view="actions">Voltar</button>`;
+    } else {
+      log.innerHTML = `${opts.log}${tip}`;
+      html = `<div class="pk-grid pk-actions">
+        <button class="pk-btn pk-act act-fight action-btn" data-view="moves">Lutar</button>
+        <button class="pk-btn pk-act act-items action-btn" data-view="items">Mochila</button>
+        <button class="pk-btn pk-act act-team action-btn" data-view="team">KiboMon</button>
+        <button class="pk-btn pk-act act-run action-btn" data-run="1" ${opts.isTrainer ? 'disabled title="Não dá para fugir de uma batalha de treinador"' : ''}>Fugir</button>
       </div>
-      <div class="battle-log ${this.battleView === 'moves' ? 'ds-prompt' : ''}">${prompt}</div>
-      ${opts.guided && enemyWeak && !opts.isTrainer ? '<div class="guided-tip">💡 O rival está fraco! É a hora de usar a KiboOrbe!</div>' : ''}
-      ${opts.guided && playerPct < 0.35 ? '<div class="guided-tip">💡 Seu parceiro está fraco! Use uma Poção!</div>' : ''}
-      <div class="battle-panel">${actionsHtml}</div>
-    </div>`;
-    b.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = (btn as HTMLElement).dataset.view as 'actions' | 'moves' | 'team' | 'items'; if (this.lastBattleOpts) this.renderBattle(this.lastBattleOpts); }));
-    b.querySelectorAll('.move-btn[data-move]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onMove((btn as HTMLElement).dataset.move!); }));
-    b.querySelectorAll('[data-switch]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onSwitch(Number((btn as HTMLElement).dataset.switch)); }));
-    b.querySelectorAll('[data-item]').forEach((btn) => btn.addEventListener('click', () => { const kind = (btn as HTMLElement).dataset.item; this.battleView = 'actions'; if (kind === 'potion') opts.onPotion(); else opts.onCapture(); }));
-    b.querySelector('[data-run]')?.addEventListener('click', () => opts.onRun());
-    (document.getElementById('bt-cap') as HTMLButtonElement | null)?.addEventListener('click', () => opts.onCapture());
+      <button id="bt-cap" class="pk-btn pk-cap capture-btn ${enemyWeak && !opts.isTrainer ? 'hot' : ''}" ${opts.isTrainer || opts.orbes <= 0 ? 'disabled' : ''}><img src="${kiboOrbeSprite(48)}" alt="" />${opts.isTrainer ? 'Sem captura em treinador' : `Capturar (x${opts.orbes})`}</button>`;
+    }
+    menu.innerHTML = html;
+    menu.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = (btn as HTMLElement).dataset.view as 'actions' | 'moves' | 'team' | 'items'; this.battleFocus = 0; if (this.lastBattleOpts) this.renderBattle(this.lastBattleOpts); }));
+    menu.querySelectorAll('[data-move]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onMove((btn as HTMLElement).dataset.move!); }));
+    menu.querySelectorAll('[data-switch]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onSwitch(Number((btn as HTMLElement).dataset.switch)); }));
+    menu.querySelectorAll('[data-item]').forEach((btn) => btn.addEventListener('click', () => { const kind = (btn as HTMLElement).dataset.item; this.battleView = 'actions'; if (kind === 'potion') opts.onPotion(); else opts.onCapture(); }));
+    menu.querySelector('[data-run]')?.addEventListener('click', () => opts.onRun());
+    menu.querySelector('#bt-cap')?.addEventListener('click', () => opts.onCapture());
+    // cursor de teclado: devolve o foco ao botão da posição anterior
+    const btns = Array.from(menu.querySelectorAll<HTMLButtonElement>('.pk-btn'));
+    const target = btns[Math.min(this.battleFocus, btns.length - 1)];
+    if (target && this.keyboardUsed) target.focus({ preventScroll: true });
   }
-  hideBattle() { el('battle').classList.remove('show'); this.battleView = 'actions'; this.lastBattleOpts = null; }
+  constructor() { window.addEventListener('keydown', (e) => this.battleKeys(e)); }
+  private lastHp: { e?: number; p?: number } = {};
+  private battleFocus = 0;
+  private keyboardUsed = false;
+  private blink(sel: string) {
+    const s = document.querySelector(`#battle ${sel}`) as HTMLElement | null; if (!s) return;
+    s.classList.remove('pk-hit'); void s.offsetWidth; s.classList.add('pk-hit');
+    window.setTimeout(() => s.classList.remove('pk-hit'), 620);
+  }
+  /** Setas movem o cursor no menu da batalha (grade 2x2), Z/Enter confirma, X/Esc volta. */
+  private battleKeys = (e: KeyboardEvent) => {
+    const b = document.getElementById('battle');
+    if (!b || !b.classList.contains('show')) return;
+    const k = e.key.toLowerCase();
+    const btns = Array.from(b.querySelectorAll<HTMLButtonElement>('.pk-menu .pk-btn'));
+    if (!btns.length) return;
+    const grid = btns.filter((x) => x.closest('.pk-grid'));
+    let i = btns.indexOf(document.activeElement as HTMLButtonElement);
+    const move = (to: number) => { this.keyboardUsed = true; const n = Math.max(0, Math.min(btns.length - 1, to)); this.battleFocus = n; btns[n].focus({ preventScroll: true }); e.preventDefault(); };
+    const cols = grid.length >= 2 ? 2 : 1;
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
+      if (i < 0) return move(0);
+      const inGrid = i < grid.length;
+      if (k === 'arrowright' || k === 'd') return move(inGrid && i % cols === 0 && i + 1 < grid.length ? i + 1 : i);
+      if (k === 'arrowleft' || k === 'a') return move(inGrid && i % cols === 1 ? i - 1 : i);
+      if (k === 'arrowdown' || k === 's') return move(inGrid ? (i + cols < grid.length ? i + cols : grid.length) : i + 1);
+      if (k === 'arrowup' || k === 'w') return move(inGrid ? (i - cols >= 0 ? i - cols : i) : (i === grid.length && grid.length ? grid.length - cols : i - 1));
+    }
+    if ((k === 'z' || k === 'enter') && !e.repeat) {
+      if (i < 0) { move(0); return; }
+      const btn = btns[i]; if (!btn.disabled) { this.keyboardUsed = true; this.battleFocus = i; e.preventDefault(); btn.click(); }
+    }
+    if ((k === 'x' || k === 'escape') && !e.repeat) { const back = b.querySelector<HTMLButtonElement>('.pk-back'); if (back) { this.battleFocus = 0; back.click(); } }
+  };
+  hideBattle() { const b = el('battle'); b.classList.remove('show', 'pk', 'pk-enter'); b.innerHTML = ''; this.battleView = 'actions'; this.lastBattleOpts = null; this.lastHp = {}; this.battleFocus = 0; }
 
   /** Animação de ataque estilo Luzaria: quem ataca avança para o rival e volta. */
   battleAnim(side: 'player' | 'enemy') {

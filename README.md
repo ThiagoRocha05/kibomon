@@ -12,9 +12,10 @@ São 16 ginásios e 2 ligas, com rotas de grama alta entre as cidades. O avanço
 - **Sprites procedurais** em pixel art gerados em Canvas (frente, costas e ícone). Nenhuma imagem externa.
 - **Mundo 2.5D** em Three.js: casas, laboratório, Centro Kibo, ginásios, pontes, árvores, água e cavernas, com câmera inclinada e personagens em billboard 2D.
 - **Parceiro seguidor** estilo Yellow, com balões de humor.
+- **Batalha em tela cheia no layout clássico**: cenário em pixel art por bioma, plataformas, caixas de HP e EXP, barra de vida que desce animada, bicho que pisca ao levar golpe e desmaia descendo, menu 2x2 com cursor pelo teclado.
 - **Batalhas por turnos** com tabela de efetividade, captura com KiboOrbe, XP, níveis, evoluções (por nível e por Pedras Elementais), itens e dinheiro.
 - **Criação de personagem (Espelho do Treinador)**: escolha Menino ou Menina, digite seu nome (com sugestão divertida, até 12 letras), 7 penteados, 8 cores de cabelo, 5 tons de pele, 6 cores de olhos, 6 estilos de roupa e 8 cores de roupa, com prévia em pixel art ao vivo. O visual escolhido vira o sprite do jogador no mapa 2.5D. Dá para trocar depois no Espelho do quarto ou no menu.
-- **16 ginásios com puzzles jogáveis**. Os 8 da Região 1: empurrar pedras (Rocha), pedras no caminho (Cascata), ordem de interruptores (Relâmpago), espelhos e cores (Prisma), ventilar canos (Tóxica), teletransporte (Psíquica), atravessar a lava (Vulcão) e chão que se move (Terra). Os 8 da Região 2 têm puzzles próprios (vagalumes, correntes de vento, troncos no pântano, lamparinas, toque do berimbau, esteira, cristais e as cinco luzes), todos com um treinador intermediário antes do líder. Puzzles também no mundo: Torre dos Ecos, Usina de Vaz Lobo, Cavernas do Eco e Pedras do Caminho.
+- **16 ginásios com puzzles jogáveis**. Os 8 da Região 1: empurrar pedras (Rocha), pedras no caminho (Cascata), ordem de interruptores (Relâmpago), espelhos e cores (Prisma), ventilar canos (Tóxica), teletransporte (Psíquica), atravessar a lava (Vulcão) e chão que se move (Terra). Os 8 da Região 2 têm puzzles próprios (vagalumes, correntes de vento, troncos no pântano, lamparinas, toque do berimbau, esteira, cristais e as cinco luzes), todos com um treinador intermediário antes do líder. Puzzles também no mundo: Torre dos Ecos, Usina de Trovália, Cavernas do Eco e Pedras do Caminho.
 - **45 quests** no diário. As da Região 1 têm cadeias, entregas, resgates e a investigação da Equipe Eclipse; as 5 novas da Região 2 acompanham os marcos (ginásios, liga e míticos) e são concluídas automaticamente.
 - **KiboCubo**: o sistema de armazenamento dos KiboMons. A KiboOrbe captura, o KiboCubo guarda. Equipe ativa de no máximo 6; quando está cheia, o novo parceiro vai automaticamente para o KiboCubo. Acesse no Centro Kibo ou no PC do quarto: 3 caixas, depositar, retirar, trocar e soltar, com nome, nível, tipo e ícone de cada um.
 - **Vício e progressão**: % da KiboDex no HUD e no menu, KiboMon Brilhante raro (1 em 32) com brilho e fanfarra, sequência de capturas seguidas e dica "Quase lá!" com o próximo KiboMon da KiboDex.
@@ -61,13 +62,13 @@ KiboMon é um universo 100% original criado para este projeto. Não utiliza nome
 
 | # | Cidade | Ginásio / Líder |
 |---|--------|-----------------|
-| 1 | Cidade Pedrálva | Rocha, Rui Pedregulho |
+| 1 | Cidade Pedrivale | Rocha, Rui Pedregulho |
 | 2 | Cidade Cascália | Água, Marina Cascata |
 | 3 | Cidade Faiscária | Elétrico, Faísca Volt |
 | 4 | Cidade Prismara | Planta, Íris Prismara |
 | 5 | Cidade Fumália | Venenoso, Vera Vapor |
 | 6 | Cidade Lumirá | Psíquico, Sábio Onírico |
-| 7 | Cidade Brasópolis | Fogo, Brasa Ardente |
+| 7 | Cidade Brasarena | Fogo, Brasa Ardente |
 | 8 | Cidade Terravela | Terra, Gaia Terravela |
 
 A jornada começa na **Vila Aurora**, passa pelo Bosque Musgoso e pela Torre dos Ecos, e termina na Liga dos Campeões, no **Planalto Coroa**. Todos os lugares são inventados.
