@@ -71,57 +71,92 @@ function blank(): Grid {
 const rows = (g: Grid) => g.map(r => r.join(''));
 const set = (g: Grid, x: number, y: number, c: string, force = false) => { if (x <= 0 || y <= 0 || x >= W - 1 || y >= Hh - 1) return; if (!force && g[y][x] !== '.') return; g[y][x] = c; };
 
+/** Pegada de prédio (bloco de 3x2 no desenho) e lugar do NPC ao lado: nada decorativo entra aí. */
+function reserveBuilding(res: Set<string>, x: number, y: number, npc: boolean) {
+  for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) res.add(`${xx},${yy}`);
+  if (npc) res.add(`${x + 2},${y}`);
+}
+function fill(g: Grid, x0: number, y0: number, x1: number, y1: number, c: string) {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x > 0 && y > 0 && x < W - 1 && y < Hh - 1) g[y][x] = c;
+}
+/** Espalha c em tiles livres ('.'), fora das reservas e longe das portas. */
+function scatter(g: Grid, r: () => number, res: Set<string>, n: number, c: string, ok: (x: number, y: number) => boolean = () => true) {
+  for (let i = 0, tries = 0; i < n && tries < 400; tries++) {
+    const x = 1 + Math.floor(r() * (W - 2)), y = 1 + Math.floor(r() * (Hh - 2));
+    if (g[y][x] !== '.' || res.has(`${x},${y}`) || !ok(x, y)) continue;
+    if (Math.abs(x - DOOR) <= 1 && (y <= 1 || y >= Hh - 2)) continue;
+    g[y][x] = c; i++;
+  }
+}
+
+/** Cidade no espaçamento do Luzaria: rua dupla em cruz, ginásio e Centro no alto, casas embaixo. */
 function buildCity(id: string, idx: number, pathTile: 'p' | 's', pond: boolean): string[] {
-  const r = rng(id); const g = blank();
-  // rua principal (coluna da porta) e rua transversal, sempre livres
-  for (let y = 1; y < Hh - 1; y++) g[y][DOOR] = pathTile;
-  for (let x = 2; x < W - 2; x++) g[6][x] = pathTile;
+  const r = rng(id); const g = blank(); const P = pathTile; const res = new Set<string>();
+  fill(g, DOOR, 1, DOOR + 1, Hh - 2, P); fill(g, 2, 6, W - 3, 7, P);
   const left = idx % 2 === 0;
-  const gx = left ? 4 : 14, cx = left ? 14 : 4;
-  // ginásio e Centro Kibo, com espaço livre à frente e ao lado direito (onde fica o NPC)
-  g[3][gx] = 'G'; g[3][cx] = 'C';
-  for (let y = 4; y <= 5; y++) { g[y][gx] = '.'; g[y][cx] = '.'; }
-  // casas
-  const houses: [number, number][] = [[gx + (left ? 5 : -5), 3], [left ? 3 : 15, 9], [left ? 15 : 3, 9], [left ? 7 : 12, 10]];
-  houses.forEach(([x, y], i) => { if (i < 2 + Math.floor(r() * 3) && g[y][x] === '.' && x !== DOOR && x + 1 !== DOOR) { g[y][x] = 'H'; } });
-  if (pond) { for (let y = 9; y <= 11; y++) for (let x = 12; x <= 15; x++) set(g, x, y, 'w', true); }
-  // árvores, flores e cercas
-  for (let i = 0; i < 26; i++) { const x = 1 + Math.floor(r() * (W - 2)), y = 1 + Math.floor(r() * (Hh - 2)); if (x === DOOR || x === DOOR + 1 || x === DOOR - 1) continue; if (g[y][x] === '.' && (x <= 2 || x >= W - 3 || y >= Hh - 3 || r() < 0.25)) g[y][x] = r() < 0.7 ? 'T' : 'F'; }
-  for (let x = 6; x <= 7; x++) set(g, x, 8, 'f'); for (let x = 12; x <= 13; x++) set(g, x, 8, 'f');
-  set(g, DOOR - 2, 12, 'S'); set(g, DOOR + 2, 1, 'F');
-  // a frente do ginásio e do Centro Kibo nunca fica bloqueada por árvore ou flor
-  for (let y = 4; y <= 5; y++) { g[y][gx] = '.'; g[y][cx] = '.'; }
+  const gx = left ? 4 : 15, cx = left ? 14 : 4;
+  g[3][gx] = 'G'; g[4][gx] = P; g[5][gx] = P; reserveBuilding(res, gx, 3, true);
+  g[3][cx] = 'C'; g[4][cx] = P; g[5][cx] = P; reserveBuilding(res, cx, 3, true);
+  const pondLeft = r() < 0.5;
+  // casas de baixo (ou lago de um dos lados)
+  for (const side of [0, 1]) {
+    const hx = side === 0 ? 4 : 15;
+    if (pond && (side === 0) === pondLeft) {
+      fill(g, side === 0 ? 2 : 13, 9, side === 0 ? 6 : 17, 11, 'w');
+      continue;
+    }
+    g[10][hx] = 'H'; reserveBuilding(res, hx, 10, false);
+    if (side === 0) fill(g, hx, 11, DOOR - 1, 11, P); else fill(g, DOOR + 2, 11, hx, 11, P);
+    fill(g, side === 0 ? 5 : 13, 8, side === 0 ? 6 : 14, 8, 'f');
+  }
+  g[12][DOOR - 2] = 'S';
+  for (const [x, y] of [[1, 1], [W - 2, 1], [1, Hh - 2], [W - 2, Hh - 2]]) if (g[y][x] === '.') g[y][x] = 'T';
+  scatter(g, r, res, 3 + Math.floor(r() * 3), 'T', (x) => x <= 1 || x >= W - 2);
+  scatter(g, r, res, 10 + Math.floor(r() * 5), 'F');
   return rows(g);
 }
 
+/** Rota: trilha dupla, canteiros de grama alta nos quatro cantos, linhas de árvores e clareira. */
 function buildRoute(id: string, density: number, lake: boolean, trees: number): string[] {
-  const r = rng(id); const g = blank();
-  for (let y = 1; y < Hh - 1; y++) g[y][DOOR] = r() < 0.5 ? 's' : 's';
-  // corredor livre de 3 tiles ao redor do caminho; grama alta e árvores fora dele
-  for (let i = 0; i < Math.floor(density * 90); i++) { const x = 1 + Math.floor(r() * (W - 2)), y = 1 + Math.floor(r() * (Hh - 2)); if (Math.abs(x - DOOR) <= 0 && true) continue; set(g, x, y, 'g'); }
-  for (let y = 2; y < Hh - 2; y += 3) { const w = 2 + Math.floor(r() * 4); const x0 = r() < 0.5 ? 1 : W - 1 - w; for (let k = 0; k < w; k++) set(g, x0 + k, y, 'g', true); }
-  for (let i = 0; i < trees; i++) { const x = 1 + Math.floor(r() * (W - 2)), y = 1 + Math.floor(r() * (Hh - 2)); if (Math.abs(x - DOOR) <= 1) continue; set(g, x, y, 'T', true); }
-  if (lake) { const lx = r() < 0.5 ? 2 : 14; for (let y = 5; y <= 8; y++) for (let x = lx; x <= lx + 3; x++) set(g, x, y, 'w', true); }
-  set(g, DOOR - 2, 1, 'S'); set(g, DOOR + 1, 11, 'F');
-  // caminho sempre livre
-  for (let y = 1; y < Hh - 1; y++) g[y][DOOR] = 's';
+  const r = rng(id); const g = blank(); const res = new Set<string>();
+  fill(g, DOOR, 1, DOOR + 1, Hh - 2, 's');
+  const side = r() < 0.5 ? -1 : 1;
+  // atalho até a clareira (lago ou campo de flores)
+  if (side < 0) fill(g, 3, 6, DOOR - 1, 7, 's'); else fill(g, DOOR + 2, 6, W - 4, 7, 's');
+  if (lake) { if (side < 0) fill(g, 2, 9, 6, 10, 'w'); else fill(g, 13, 9, 17, 10, 'w'); }
+  const patches: [number, number][] = [[2, 2], [13, 2], [2, 9], [13, 9]];
+  for (const [px, py] of patches) {
+    if (lake && py === 9 && (px < DOOR) === (side < 0)) continue;
+    if (r() > density + 0.25) continue;
+    const w = 3 + Math.floor(r() * 3), h = 2 + Math.floor(r() * 2);
+    const x0 = px === 2 ? 2 : W - 2 - w;
+    fill(g, x0, py, x0 + w - 1, Math.min(py + h - 1, Hh - 3), 'g');
+  }
+  // campo de grama do outro lado do atalho
+  if (side < 0) fill(g, 13, 6, 17, 7, 'g'); else fill(g, 2, 6, 6, 7, 'g');
+  for (const y of [5, 8]) for (const x of [1, 7, 12, W - 2]) if (g[y][x] === '.') g[y][x] = 'T';
+  for (const [x, y] of [[1, 1], [2, 1], [W - 3, 1], [W - 2, 1], [1, Hh - 2], [2, Hh - 2], [W - 3, Hh - 2], [W - 2, Hh - 2]]) if (g[y][x] === '.') g[y][x] = 'T';
+  scatter(g, r, res, Math.max(0, Math.floor((trees - 16) / 2)), 'T', (x) => x < DOOR - 1 || x > DOOR + 2);
+  scatter(g, r, res, 8, 'F', (x) => x !== DOOR - 1 && x !== DOOR + 2);
+  g[1][DOOR - 1] = 'S';
   return rows(g);
 }
 
 const LEAGUE_ROWS = [
   '########D#######',
-  '#........p.G...#',
-  '#........p.....#',
-  '#..F.....p..F..#',
-  '#........p.....#',
-  '#........p.....#',
-  '#........p.....#',
-  '#..F.....p..F..#',
-  '#........p.....#',
-  '#........p..S..#',
-  '#........p.....#',
+  '#T...F..pp.....#',
+  '#.......pp.....#',
+  '#..F....pp..G..#',
+  '#.......pp..p..#',
+  '#.......ppppp..#',
+  '#.......pp.....#',
+  '#..F....pp.....#',
+  '#.......pp..F..#',
+  '#.......pp.S...#',
+  '#T...F..pp...FT#',
   '########D#######',
 ];
+
 
 // ---------- biomas (paletas) das cidades e rotas novas ----------
 const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');

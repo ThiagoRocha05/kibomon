@@ -1,6 +1,6 @@
 // KiboMon: A Jornada dos Guardiões — lógica principal do jogo.
 import { WorldRenderer } from './engine/renderer';
-import { MAPS, isWalkable, isGrass, MAP_ORDER, ROUTE_INFO, MAP_META, exitGate, gymOfMap } from './world/maps';
+import { MAPS, buildingFootprint, isWalkable, isGrass, MAP_ORDER, ROUTE_INFO, MAP_META, exitGate, gymOfMap } from './world/maps';
 import { getMove, maxPP } from './data/moves';
 import { CITIES, GYMS, QUESTS, STORY_INTRO, PROFESSOR_LINES, ELITE_FOUR, ELITE_FOUR_2, CHAMPION, CHAMPION_2, HIDDEN_TECHNIQUES, badgeGoal, type GymDef } from './data/world';
 import { getKiboMon, DEX_SIZE } from './data/kibomons';
@@ -27,6 +27,7 @@ export class Game {
   private fx = 5; private fy = 5;
   private ffx = 5; private ffy = 6;
   private prevTile = { x: 5, y: 6 };
+  private footprint = new Set<string>();
   private walkPhase = 0; private bobAmp = 0;
   private moveTarget: { x: number; y: number } | null = null;
   private lastFrameAt = 0;
@@ -90,7 +91,6 @@ export class Game {
 
   private guidedTarget(): { x: number; y: number } {
     const s = this.state; const map = MAPS[s.mapId]; const meta = MAP_META[s.mapId];
-    if (!s.starterChosen) return { x: 10, y: 1 };
     if (!map) return { x: 9, y: 13 };
     const find = (ch: string, fromBottom = false): { x: number; y: number } | null => {
       const ys = [...Array(map.h).keys()]; if (fromBottom) ys.reverse();
@@ -98,6 +98,7 @@ export class Game {
       return null;
     };
     const inFront = (p: { x: number; y: number }) => ({ x: p.x, y: Math.min(map.h - 2, p.y + 1) });
+    if (!s.starterChosen && s.mapId === 'vila-aurora') { const l = find('L'); if (l) return inFront(l); }
     // cidade com ginásio ainda não vencido: aponta para a porta do ginásio
     if (meta?.gym && !s.badges.includes(meta.gym)) { const g = find('G'); if (g) return inFront(g); }
     // mapa de Liga: aponta para o portão da Liga enquanto o campeão daquela região não foi vencido
@@ -161,8 +162,9 @@ export class Game {
     this.state.currentCity = MAP_META[this.state.mapId]?.label || map.name;
     this.state.flags[`v_${this.state.mapId}`] = true;
     const npcs: { x: number; y: number; color: string; label: string }[] = [];
-    map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 1, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 1, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 1, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
+    map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 2, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 2, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 2, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
     this.npcs = npcs.map(n => ({ x: n.x, y: n.y }));
+    this.footprint = buildingFootprint(map);
     const first = this.state.party[0];
     this.renderer.loadMap(map, first ? first.id : null, first ? first.id : null, npcs, this.state.appearance);
     // sincroniza a posição contínua com o tile lógico
@@ -196,7 +198,7 @@ export class Game {
     const dx = d === 'left' ? -1 : d === 'right' ? 1 : 0; const dy = d === 'up' ? -1 : d === 'down' ? 1 : 0;
     const tx = this.state.x + dx, ty = this.state.y + dy;
     const ch = this.tileAt(tx, ty);
-    if (!isWalkable(ch)) return; // parede: fica parado, virado para o lado
+    if (!isWalkable(ch) || this.footprint.has(`${tx},${ty}`)) return; // parede ou prédio: fica parado, virado para o lado
     if (this.npcs.some(n => n.x === tx && n.y === ty)) return; // NPC: não atravessa ninguém
     if (this.renderer.hasDecor(tx, ty)) return; // poste, vaso e caixote são sólidos
     // trava por insígnia: a porta sul de cada cidade só abre com a insígnia dela
@@ -249,7 +251,10 @@ export class Game {
     else next = 'vila-aurora';
     const map = MAPS[next];
     this.state.mapId = next;
-    const sp = this.safeSpawn(map, Math.floor(map.w / 2), goingSouth ? 1 : map.h - 2);
+    let sx0 = Math.floor(map.w / 2), sy0 = goingSouth ? 1 : map.h - 2;
+    // saindo do quarto: aparece na porta de casa (a primeira casa da vila)
+    if (prevId === 'quarto') { const hy = map.rows.findIndex(r => r.includes('H')); if (hy >= 0) { sx0 = map.rows[hy].indexOf('H'); sy0 = hy + 1; } }
+    const sp = this.safeSpawn(map, sx0, sy0);
     this.state.x = sp.x; this.state.y = sp.y;
     this.loadCurrentMap(); this.syncQuests(); this.refreshHUD(); this.save();
     const city = MAP_META[next]?.kind === 'city' ? CITIES.find(c => c.id === next) : undefined;
@@ -284,13 +289,14 @@ export class Game {
     return null;
   }
   /** Tile andável mais próximo de (x, y), fora de NPC, para nascer no mapa sem ficar preso. */
-  private safeSpawn(map: { w: number; h: number; rows: string[] }, x0: number, y0: number): { x: number; y: number } {
+  private safeSpawn(map: { id?: string; w: number; h: number; rows: string[] }, x0: number, y0: number): { x: number; y: number } {
     const npcTiles = new Set<string>();
-    map.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === 'L' || ch === 'C' || ch === 'G') npcTiles.add(`${x + 1},${y}`); }));
+    map.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === 'L' || ch === 'C' || ch === 'G') npcTiles.add(`${x + 2},${y}`); }));
+    const foot = buildingFootprint(map);
     for (let r = 0; r < Math.max(map.w, map.h); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = x0 + dx, y = y0 + dy; const ch = map.rows[y]?.[x];
-      if (ch && ch !== 'D' && isWalkable(ch) && !npcTiles.has(`${x},${y}`)) return { x, y };
+      if (ch && ch !== 'D' && isWalkable(ch) && !npcTiles.has(`${x},${y}`) && !foot.has(`${x},${y}`)) return { x, y };
     }
     return { x: x0, y: y0 };
   }

@@ -8,6 +8,7 @@
 // que balança com o vento e quando o jogador passa, flores animadas, espuma
 // nas margens, sombras de nuvem ou neblina e floresta fechada fora do mapa.
 import { worldSprite } from './sprites';
+import { buildingFootprint } from '../world/maps';
 import { bakeLuz, Tiles, type LuzBaked, type LuzScreen } from './luzworld';
 import { heroSheet, npcAppearance, HeroSheet } from './hero';
 import { defaultAppearance } from '../data/customization';
@@ -170,12 +171,13 @@ export class WorldRenderer {
     if (!st.city || !st.decor.length || map.id === 'quarto') return;
     // o NPC e os quatro tiles em volta ficam livres (é de onde o jogador conversa)
     const busy = new Set<number>();
+    const foot = buildingFootprint(map);
     npcs.forEach((n) => { for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) busy.add((n.y + dy) * map.w + n.x + dx); });
     const isPath = (c: string) => c === 'p' || c === 's' || c === 'D' || c === 'B';
     const isBld = (c: string) => c === 'H' || c === 'L' || c === 'C' || c === 'G';
     const free = (x: number, y: number) => {
       if (x < 1 || y < 1 || x >= map.w - 1 || y >= map.h - 1) return false;
-      if (this.at(x, y) !== '.' || busy.has(y * map.w + x)) return false;
+      if (this.at(x, y) !== '.' || busy.has(y * map.w + x) || foot.has(`${x},${y}`)) return false;
       if (this.at(x, y - 1) === 'D' || this.at(x, y + 1) === 'D' || this.at(x - 1, y) === 'D' || this.at(x + 1, y) === 'D') return false;
       if (y <= 1 || y >= map.h - 2) return false;
       // nunca na frente de uma porta (tile abaixo de prédio) nem colado em outra decoração
@@ -199,7 +201,7 @@ export class WorldRenderer {
     const light: DecorKind | null = has('lamp') ? 'lamp' : has('lantern') ? 'lantern' : null;
     if (light) {
       let n = 0;
-      for (let y = 2; y < map.h - 2 && n < 5; y++) for (let x = 1; x < map.w - 1 && n < 5; x++) {
+      for (let y = 2; y < map.h - 2 && n < 3; y++) for (let x = 1; x < map.w - 1 && n < 3; x++) {
         if (this.at(x, y) !== '.') continue;
         const besidePath = isPath(this.at(x - 1, y)) || isPath(this.at(x + 1, y)) || isPath(this.at(x, y + 1));
         if (besidePath && hash2(x, y, this.seed + 3) < 0.2) { const before = this.decor.length; add(x, y, light); if (this.decor.length > before) n++; }
