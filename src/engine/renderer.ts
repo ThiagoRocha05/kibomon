@@ -1,362 +1,624 @@
-// Mundo 2.5D em Three.js, linguagem visual do Luzaria aplicada ao 3D:
-// chão com textura procedural (ruído em duas escalas + tufos/flores),
-// paleta por bioma, céu em gradiente, sol quente com sombras, blobs de
-// sombra, árvores/casas com volume e rampa de tons, água e grama animadas,
-// partículas ambiente por mapa e câmera suave com lerp.
-import * as THREE from 'three';
+// Mundo 2D puro em Canvas 2D, estilo top-down do Nintendo DS (referência do
+// Thiago para a v6): tiles de 32px com textura e florzinhas, caminho de
+// pedra/areia, cerca branca, placa, árvores densas em cachos, casas com
+// telhado de duas águas, água com ondas e câmera mostrando ~13x9 tiles.
+// Sem Three.js, sem céu, sem perspectiva: o jogador tem ~1 tile de altura e
+// nunca fica gigante nem por cima do telhado. A profundidade vem da ordem de
+// desenho por Y: chão primeiro, depois objetos e personagens ordenados pela
+// base (pés), como no DS.
 import { sprite, makeTrainerSprite, makePlayerSprite } from './sprites';
 import type { Appearance } from '../data/customization';
-import {
-  biomeFor, groundTextureWorld, waterTexture, stoneTexture, sandTexture, roofTexture,
-  skyTexture, mixHex, hash2, type Biome,
-} from './palette';
+import { biomeFor, hash2, vnoise, mixHex, type Biome } from './palette';
 
 export interface MapDef { id: string; name: string; w: number; h: number; rows: string[]; ground: number; waterColor?: number; }
 export type Tile = '.' | '#' | 'T' | 'g' | 'w' | 'H' | 'L' | 'C' | 'G' | 'B' | 'F' | 'P' | 'D' | 'E' | 'p' | 's' | 'f' | 'S';
 
-function canvasTex(c: HTMLCanvasElement, repeat = 1): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c);
-  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(repeat, repeat);
-  return t;
+/** Tile base em px. A escala por viewport é calculada em resize(). */
+const BASE_TILE = 32;
+/** Cache de Image por data URL de sprite (evita recarregar a cada quadro). */
+const imgCache = new Map<string, HTMLImageElement>();
+function imgFor(url: string): HTMLImageElement {
+  let img = imgCache.get(url);
+  if (!img) { img = new Image(); img.src = url; imgCache.set(url, img); }
+  return img;
 }
-function dataUrlTex(url: string): THREE.Texture {
-  const img = new Image();
-  const tex = new THREE.Texture(img);
-  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  img.onload = () => { tex.needsUpdate = true; };
-  img.src = url;
-  tex.needsUpdate = true;
-  return tex;
-}
+function clamp(v: number, a: number, b: number): number { return Math.max(a, Math.min(b, v)); }
+
+interface NpcDraw { x: number; y: number; url: string; }
+interface Particle { x: number; y: number; vx: number; vy: number; size: number; phase: number; }
+interface Drawable { sortY: number; x: number; y: number; draw: (sx: number, sy: number) => void; }
 
 export class WorldRenderer {
-  renderer: THREE.WebGLRenderer;
-  scene = new THREE.Scene();
-  camera: THREE.PerspectiveCamera;
-  playerSprite: THREE.Sprite | null = null;
-  followerSprite: THREE.Sprite | null = null;
-  npcSprites: THREE.Sprite[] = [];
-  arrow: THREE.Mesh | null = null;
-  private group = new THREE.Group();
-  private tileSize = 2;
-  private camTarget = new THREE.Vector3(0, 13.5, 8);
-  private camLook = new THREE.Vector3(0, 0, 0);
-  private playerShadow: THREE.Mesh | null = null;
-  private waterTex: THREE.CanvasTexture | null = null;
-  private waterMats: THREE.MeshLambertMaterial[] = [];
-  private grassMeshes: THREE.Mesh[] = [];
-  private particles: THREE.Points | null = null;
-  private particleVel: Float32Array | null = null;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private map: MapDef | null = null;
+  private biome: Biome = biomeFor('vila-aurora');
+  private seed = 5;
+  private tile = BASE_TILE;
+  private vw = 0;
+  private vh = 0;
+  private dpr = 1;
+  private playerUrl: string | null = null;
+  private followerUrl: string | null = null;
+  private npcs: NpcDraw[] = [];
+  private px = 5; private py = 5;
+  private fx = 5; private fy = 6;
+  private bob = 0;
+  /** Câmera em coordenadas de tile (centro do tile do jogador = x + 0,5). */
+  private camTX = 5.5; private camTY = 5.5;
+  private camInit = false;
+  private arrow = { x: 0, y: 0, visible: false };
   private clock = 0;
+  private lastNow = 0;
   private backdropMode = false;
-  private backdropAngle = 0;
-  private sun: THREE.DirectionalLight;
+  private backdropT = 0;
+  private particles: Particle[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
-    const hemi = new THREE.HemisphereLight(0xfff6d8, 0x3d6b4a, 1.05); this.scene.add(hemi);
-    this.sun = new THREE.DirectionalLight(0xffe9a8, 1.6);
-    this.sun.position.set(14, 24, 8);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    this.sun.shadow.camera.left = -24; this.sun.shadow.camera.right = 24;
-    this.sun.shadow.camera.top = 24; this.sun.shadow.camera.bottom = -24;
-    this.sun.shadow.camera.far = 80;
-    this.scene.add(this.sun);
-    this.scene.add(this.group);
-    this.setSky(biomeFor('vila-aurora'));
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    this.ctx.imageSmoothingEnabled = false;
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
-  private setSky(b: Biome) {
-    const tex = canvasTex(skyTexture(b));
-    this.scene.background = tex;
-    this.scene.fog = new THREE.Fog(new THREE.Color(b.sky[1]), 34, 78);
-  }
-  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
-  private spriteFrom(url: string, scale = 2.1): THREE.Sprite {
-    const mat = new THREE.SpriteMaterial({ map: dataUrlTex(url), transparent: true });
-    const s = new THREE.Sprite(mat); s.scale.set(scale, scale, 1); return s;
-  }
-  /** Sombra suave em forma de elipse no chão, sob personagens e árvores. */
-  private blobShadow(x: number, y: number, r: number): THREE.Mesh {
-    const geo = new THREE.CircleGeometry(r, 20);
-    const mat = new THREE.MeshBasicMaterial({ color: 0x14200f, transparent: true, opacity: 0.28, depthWrite: false });
-    const m = new THREE.Mesh(geo, mat);
-    m.rotation.x = -Math.PI / 2; m.position.set(x * this.tileSize, 0.06, y * this.tileSize);
-    this.group.add(m); return m;
+
+  resize() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    this.vw = w; this.vh = h;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.max(1, Math.round(w * this.dpr));
+    this.canvas.height = Math.max(1, Math.round(h * this.dpr));
+    // ~12 colunas por ~9 linhas no celular (390px -> tile 32, jogador ~1 tile,
+    // nunca gigante); no desktop o tile trava em 44px e o mapa inteiro cabe.
+    this.tile = clamp(Math.floor(Math.min(w / 12, h / 9)), 28, 44);
   }
 
   loadMap(map: MapDef, playerId: number | null, followerId: number | null, npcs: { x: number; y: number; color: string; label: string }[], appearance?: Appearance | null) {
     this.backdropMode = false;
-    while (this.group.children.length) { const c = this.group.children.pop()!; this.group.remove(c); }
-    this.npcSprites = []; this.waterMats = []; this.grassMeshes = [];
-    this.particles = null; this.particleVel = null; this.playerShadow = null;
-    const b = biomeFor(map.id);
-    this.setSky(b);
-    const t = this.tileSize;
-    // v5: chão do mapa inteiro, sem repetição por tile (ver palette.groundTextureWorld)
-    const groundTex = canvasTex(groundTextureWorld(b, map.id.length * 13 + 5, map.w, map.h), 1);
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(map.w * t, map.h * t),
-      new THREE.MeshLambertMaterial({ map: groundTex }),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set((map.w * t) / 2 - 1, 0, (map.h * t) / 2 - 1);
-    ground.receiveShadow = true;
-    this.group.add(ground);
-    const stoneTex = canvasTex(stoneTexture(b));
-    const sandTex = canvasTex(sandTexture(b));
-    const waterTex = canvasTex(waterTexture(b), 1);
-    this.waterTex = waterTex;
-    const lam = (color: number, map?: THREE.Texture) => new THREE.MeshLambertMaterial({ color, map });
-    const box = (x: number, y: number, w: number, h: number, d: number, color: number, map?: THREE.Texture) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(color, map));
-      m.position.set(x * t, h / 2, y * t); m.castShadow = true; m.receiveShadow = true; this.group.add(m); return m;
-    };
-    const trunkMat = lam(0x6b4423);
-    const tree = (x: number, y: number) => {
-      // 4 variantes por hash da posição: copa tripla, copa alta e esguia,
-      // copa redonda com frutos e copa densa em cachos (referência 1: árvores densas)
-      const v = hash2(x, y, 31);
-      const variant = v < 0.4 ? 0 : v < 0.65 ? 1 : v < 0.9 ? 2 : 3;
-      const trunkH = variant === 1 ? 2.2 : 1.6;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, trunkH, 6), trunkMat);
-      trunk.position.set(x * t, trunkH / 2, y * t); trunk.castShadow = true; this.group.add(trunk);
-      const top = trunkH + 1.0;
-      if (variant === 3) {
-        // copa densa: 3 esferas em cacho, como as árvores da referência 1
-        const spots: [number, number, number, number][] = [[0, 0, 0, 1.35], [-0.9, -0.3, 0.5, 1.0], [0.9, 0.2, 0.4, 1.05]];
-        spots.forEach(([dx, dz, dy, r], i) => {
-          const c = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), lam(parseInt(mixHex(b.tree, i === 0 ? '#ffffff' : b.treeDark, i === 0 ? 0.2 : 0.15).slice(1), 16)));
-          c.position.set(x * t + dx, top + 0.7 + dy, y * t + dz); c.castShadow = true; this.group.add(c);
-        });
-      } else if (variant === 2) {
-        const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), lam(parseInt(b.tree.slice(1), 16)));
-        c1.position.set(x * t, top + 0.6, y * t); c1.castShadow = true; this.group.add(c1);
-        const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.95, 8, 6), lam(parseInt(mixHex(b.tree, '#ffffff', 0.25).slice(1), 16)));
-        c2.position.set(x * t + 0.4, top + 1.5, y * t); this.group.add(c2);
-        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), lam(parseInt(b.flower[(x * 3 + y) % b.flower.length].slice(1), 16)));
-        fruit.position.set(x * t - 0.9, top + 0.4, y * t + 0.5); this.group.add(fruit);
-      } else {
-        const r1 = variant === 1 ? 1.2 : 1.5, h1 = variant === 1 ? 3.0 : 2.4;
-        const c1 = new THREE.Mesh(new THREE.ConeGeometry(r1, h1, 7), lam(parseInt(b.tree.slice(1), 16)));
-        c1.position.set(x * t, top + h1 / 2 - 0.4, y * t); c1.castShadow = true; this.group.add(c1);
-        const c2 = new THREE.Mesh(new THREE.ConeGeometry(r1 * 0.7, h1 * 0.75, 7), lam(parseInt(mixHex(b.tree, '#ffffff', 0.25).slice(1), 16)));
-        c2.position.set(x * t, top + h1 - 0.6, y * t); c2.castShadow = true; this.group.add(c2);
-        if (variant === 0) {
-          const c3 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 7, 6), lam(parseInt(mixHex(b.tree, '#ffffff', 0.45).slice(1), 16)));
-          c3.position.set(x * t, top + h1 + 0.2, y * t); this.group.add(c3);
-        }
-      }
-      this.blobShadow(x, y, 1.1);
-    };
-    const roofTex = (base: string, dark: string) => canvasTex(roofTexture(base, dark));
-    const building = (x: number, y: number, w: number, h: number, d: number, wall: number, roofBase: string, roofDark: string) => {
-      box(x, y, w, h, d, wall);
-      // faixa de oclusão na base: vende volume com custo zero
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.15, 0.3, d + 0.15), lam(0x1f2937));
-      strip.position.set(x * t, 0.15, y * t); this.group.add(strip);
-      const roofH = 1.5 + hash2(x, y, 41) * 0.5;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, roofH, 4), new THREE.MeshLambertMaterial({ map: roofTex(roofBase, roofDark) }));
-      roof.position.set(x * t, h + roofH / 2 - 0.1, y * t); roof.rotation.y = Math.PI / 4; roof.castShadow = true; this.group.add(roof);
-      // janelas com brilho
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ color: 0xfff6a8 }));
-      win.position.set(x * t - w / 4, h * 0.55, y * t + d / 2 + 0.02); this.group.add(win);
-      const win2 = win.clone(); win2.position.x = x * t + w / 4; this.group.add(win2);
-      // porta na fachada
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.4), new THREE.MeshBasicMaterial({ color: 0x5a3418 }));
-      door.position.set(x * t, 0.7, y * t + d / 2 + 0.02); this.group.add(door);
-      this.blobShadow(x, y, Math.max(w, d) * 0.6);
-    };
-    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
-      const ch = map.rows[y]?.[x] || '.';
-      if (ch === 'T') tree(x, y);
-      else if (ch === 'g') {
-        // grama alta mais alta e variada: cobre um pouco os pés e balança
-        const hs = 0.9 + hash2(x, y, 17) * 0.4;
-        const g = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1 * hs, 4), lam(parseInt(mixHex(b.ground[2], '#ffffff', 0.1).slice(1), 16)));
-        g.position.set(x * t, 0.55 * hs, y * t); g.castShadow = true; this.group.add(g); this.grassMeshes.push(g);
-        const g2 = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9 * hs, 4), lam(parseInt(b.ground[1].slice(1), 16)));
-        g2.position.set(x * t + 0.5, 0.45 * hs, y * t + 0.4); this.group.add(g2); this.grassMeshes.push(g2);
-        const g3 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.8 * hs, 4), lam(parseInt(mixHex(b.ground[2], '#ffffff', 0.25).slice(1), 16)));
-        g3.position.set(x * t - 0.5, 0.4 * hs, y * t - 0.3); this.group.add(g3); this.grassMeshes.push(g3);
-      } else if (ch === 'w') {
-        const wm = new THREE.MeshLambertMaterial({ map: waterTex, color: 0xffffff, transparent: true, opacity: 0.92 });
-        this.waterMats.push(wm);
-        const wmesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.25, 1.9), wm);
-        wmesh.position.set(x * t, 0.12, y * t); this.group.add(wmesh);
-      } else if (ch === 'H') {
-        if (map.id === 'quarto') {
-          // cama do quarto: base de madeira + travesseiro branco + cobertor verde
-          box(x, y, 2.6, 0.7, 1.8, 0x8b5a2b);
-          const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 1.4), lam(0xf8fafc));
-          pillow.position.set(x * t - 0.8, 0.8, y * t); this.group.add(pillow);
-          const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 1.7), lam(0x22c55e));
-          blanket.position.set(x * t + 0.4, 0.78, y * t); this.group.add(blanket);
-        } else building(x, y, 3, 2.2, 3, 0xf5ead0, '#ef4444', '#7f1d1d');
-      }
-      else if (ch === 'L') building(x, y, 4, 2.4, 3, 0xe0f2fe, '#0ea5e9', '#0c4a6e');
-      else if (ch === 'C') building(x, y, 3.5, 2.6, 3, 0xfef3c7, '#22c55e', '#14532d');
-      else if (ch === 'G') { building(x, y, 4, 2.8, 3, 0xe2e8f0, '#f59e0b', '#78350f'); }
-      else if (ch === 'B') box(x, y, 1.8, 0.4, 4, 0x92400e, stoneTex);
-      else if (ch === 'F') {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 5), lam(0x22c55e));
-        stem.position.set(x * t, 0.35, y * t); this.group.add(stem);
-        const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 5), lam(parseInt(b.flower[(x + y) % b.flower.length].slice(1), 16)));
-        bloom.position.set(x * t, 0.85, y * t); this.group.add(bloom);
-      } else if (ch === '#') box(x, y, 1.8, 1.5, 1.8, 0xffffff, stoneTex);
-      else if (ch === 'E') {
-        box(x, y, 2.5, 3, 2.5, 0x2a2440);
-        const top = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.8, 4), lam(0x8ae8ff));
-        top.position.set(x * t, 3.9, y * t); top.rotation.y = Math.PI / 4; this.group.add(top);
-        this.blobShadow(x, y, 1.8);
-      } else if (ch === 'p') {
-        // caminho de pedra (referência 1): laje baixa com textura de pedra, tom variado por tile
-        const shade = 0.9 + hash2(x, y, 53) * 0.2;
-        const pm = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.9), new THREE.MeshLambertMaterial({ map: stoneTex, color: new THREE.Color(shade, shade, shade) }));
-        pm.position.set(x * t, 0.07, y * t); pm.receiveShadow = true; this.group.add(pm);
-      } else if (ch === 's') {
-        // caminho de areia (referência 2): faixa clara com textura de areia e pegadas
-        const sm = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.14, 1.9), new THREE.MeshLambertMaterial({ map: sandTex }));
-        sm.position.set(x * t, 0.07, y * t); sm.receiveShadow = true; this.group.add(sm);
-      } else if (ch === 'f') {
-        // cerca branca (referência 1): 3 estacas + trilho, com sombra
-        const fenceMat = lam(0xf8fafc);
-        for (let i = -1; i <= 1; i++) {
-          const picket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.1, 0.28), fenceMat);
-          picket.position.set(x * t + i * 0.65, 0.55, y * t); picket.castShadow = true; this.group.add(picket);
-          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.35, 4), fenceMat);
-          tip.position.set(x * t + i * 0.65, 1.25, y * t); tip.rotation.y = Math.PI / 4; this.group.add(tip);
-        }
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 0.12), fenceMat);
-        rail.position.set(x * t, 0.7, y * t); this.group.add(rail);
-        this.blobShadow(x, y, 0.8);
-      } else if (ch === 'S') {
-        // placa de rota (referências 1 e 2): poste + tábua verde com borda branca
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.4, 6), lam(0x6b4423));
-        post.position.set(x * t, 0.7, y * t); post.castShadow = true; this.group.add(post);
-        const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 0.16), lam(0x2e7d32));
-        board.position.set(x * t, 1.7, y * t); board.castShadow = true; this.group.add(board);
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.18), lam(0xf8fafc));
-        trim.position.set(x * t, 2.18, y * t); this.group.add(trim);
-        this.blobShadow(x, y, 0.8);
-      } else if (ch === 'P') {
-        if (map.id === 'quarto') {
-          // PC do quarto: mesa de madeira + monitor aceso
-          box(x, y, 1.8, 0.9, 1, 0x6b4423);
-          const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), new THREE.MeshBasicMaterial({ color: 0x67e8f9 }));
-          screen.position.set(x * t, 1.4, y * t - 0.3); screen.rotation.x = -0.2; this.group.add(screen);
-        } else box(x, y, 1.2, 1, 1, 0x67e8f9);
-      }
-    }
-    // partículas ambiente do bioma
-    if (b.particle !== 'nenhum') this.spawnParticles(b, map);
-    // seta luminosa do Modo Guiado
-    const arrowGeo = new THREE.ConeGeometry(0.7, 1.6, 4);
-    this.arrow = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xa3e635 }));
-    this.arrow.rotation.x = Math.PI; this.arrow.visible = false; this.group.add(this.arrow);
-    // jogador / seguidor / NPCs como billboards, com sombra no chão
-    if (appearance) { this.playerSprite = this.spriteFrom(makePlayerSprite(appearance)); this.group.add(this.playerSprite); }
-    else if (playerId !== null) { this.playerSprite = this.spriteFrom(sprite(playerId, 'front')); this.group.add(this.playerSprite); }
-    if (this.playerSprite) this.playerShadow = this.blobShadow(0, 0, 0.9);
-    if (followerId !== null) { this.followerSprite = this.spriteFrom(sprite(followerId, 'front'), 1.6); this.group.add(this.followerSprite); }
-    for (const n of npcs) {
-      const s = this.spriteFrom(makeTrainerSprite(n.color)); s.position.set(n.x * this.tileSize, 1.1, n.y * this.tileSize);
-      this.group.add(s); this.npcSprites.push(s); this.blobShadow(n.x, n.y, 0.8);
-    }
+    this.map = map;
+    this.biome = biomeFor(map.id);
+    this.seed = map.id.length * 13 + 5;
+    this.arrow.visible = false;
+    this.playerUrl = appearance
+      ? makePlayerSprite(appearance)
+      : playerId !== null ? sprite(playerId, 'front') : null;
+    this.followerUrl = followerId !== null ? sprite(followerId, 'front') : null;
+    this.npcs = npcs.map((n) => ({ x: n.x, y: n.y, url: makeTrainerSprite(n.color) }));
+    this.spawnParticles();
+    // câmera começa no centro do mapa; setPositions() desliza até o jogador.
+    this.camTX = map.w / 2; this.camTY = map.h / 2;
+    this.camInit = true;
   }
-  private spawnParticles(b: Biome, map: MapDef) {
-    const N = 60;
-    const pos = new Float32Array(N * 3);
-    this.particleVel = new Float32Array(N * 3);
+
+  private spawnParticles() {
+    this.particles = [];
+    const b = this.biome;
+    if (!this.map || b.particle === 'nenhum') return;
+    const N = 48;
     for (let i = 0; i < N; i++) {
-      pos[i * 3] = Math.random() * map.w * this.tileSize;
-      pos[i * 3 + 1] = 1 + Math.random() * 6;
-      pos[i * 3 + 2] = Math.random() * map.h * this.tileSize;
-      this.particleVel[i * 3] = (Math.random() - 0.5) * 0.4;
-      this.particleVel[i * 3 + 1] = b.particle === 'neve' ? -0.5 : b.particle === 'faisca' ? 0.6 : -0.15;
-      this.particleVel[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+      const p: Particle = {
+        x: Math.random() * this.map.w, y: Math.random() * this.map.h,
+        vx: 0, vy: 0, size: 1.6 + Math.random() * 1.8, phase: Math.random() * Math.PI * 2,
+      };
+      if (b.particle === 'petala') { p.vx = 0.12; p.vy = 0.35; }
+      else if (b.particle === 'folha') { p.vx = -0.1; p.vy = 0.3; }
+      else if (b.particle === 'poeira') { p.vx = 0.18; p.vy = 0.04; }
+      else if (b.particle === 'neve') { p.vx = 0.05; p.vy = 0.4; }
+      else if (b.particle === 'faisca') { p.vx = 0.05; p.vy = -0.5; }
+      else { p.vx = 0.03; p.vy = -0.12; } // brilho: sobe devagar
+      this.particles.push(p);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({ color: new THREE.Color(b.particleColor), size: 0.22, transparent: true, opacity: 0.85, sizeAttenuation: true });
-    this.particles = new THREE.Points(geo, mat);
-    this.group.add(this.particles);
   }
-  /** Cenário de fundo da tela de título: Vila Aurora vista de longe, câmera lenta. */
+
+  /** Cenário de fundo da tela de título: Vila Aurora com panorama lento. */
   loadTitleBackdrop(map: MapDef) {
     this.loadMap(map, null, null, [], undefined);
     this.backdropMode = true;
-    this.backdropAngle = 0;
+    this.backdropT = 0;
   }
+
   /**
    * Posiciona jogador e seguidor (posições contínuas, em tiles, com fração)
-   * e move a câmera com lerp exponencial por dt (D9: sem tremor e sem
-   * depender da taxa de frames). `bob` é a altura do balanço do passo (0 a ~0,18).
+   * e move a câmera com lerp exponencial por dt (sem tremor e sem depender
+   * da taxa de frames). `bob` é a altura do balanço do passo (0 a ~0,18 tile).
    */
   setPositions(px: number, py: number, fx?: number, fy?: number, dt = 0.016, bob = 0) {
-    const t = this.tileSize;
-    if (this.playerSprite) this.playerSprite.position.set(px * t, 1.2 + bob, py * t);
-    if (this.playerShadow) {
-      // sombra de contato do jogador: segue os pés e encolhe quando ele sobe no bob
-      this.playerShadow.position.set(px * t, 0.06, py * t);
-      const s = Math.max(0.7, 1 - bob * 1.6);
-      this.playerShadow.scale.set(s, s, 1);
-    }
-    if (this.followerSprite && fx !== undefined && fy !== undefined) this.followerSprite.position.set(fx * t, 1.0 + bob * 0.8, fy * t);
-    // câmera com lerp exponencial: mesmo suavidade a 30 ou 60 fps, sem tremor
+    this.px = px; this.py = py;
+    if (fx !== undefined) this.fx = fx;
+    if (fy !== undefined) this.fy = fy;
+    this.bob = bob;
+    if (!this.map) return;
     const a = 1 - Math.exp(-dt * 7);
-    const tx = px * t, tz = py * t;
-    this.camTarget.lerp(new THREE.Vector3(tx, 13.5, tz + 8), a);
-    this.camLook.lerp(new THREE.Vector3(tx, 0, tz - 1), a);
-    this.camera.position.copy(this.camTarget);
-    this.camera.lookAt(this.camLook);
-    // sol em passos de 2 unidades: a sombra projetada não treme enquanto o jogador anda
-    if (this.sun) { const sx = Math.round(tx / 2) * 2, sz = Math.round(tz / 2) * 2; this.sun.position.set(sx + 14, 24, sz + 8); this.sun.target.position.set(sx, 0, sz); this.sun.target.updateMatrixWorld(); }
+    const tx = px + 0.5, ty = py + 0.5;
+    if (!this.camInit) { this.camTX = tx; this.camTY = ty; this.camInit = true; }
+    else { this.camTX += (tx - this.camTX) * a; this.camTY += (ty - this.camTY) * a; }
+    this.clampCamera();
   }
-  /** Abertura "saindo de casa" (vídeo de referência): a câmera começa alta e
-   * longe e desce suavemente até o jogador — o lerp de setPositions faz o resto. */
+
+  /** Abertura "saindo de casa": a câmera começa ao norte e desliza até o jogador. */
   beginPan(px: number, py: number) {
-    const t = this.tileSize;
-    this.camTarget.set(px * t, 21, py * t + 16);
-    this.camLook.set(px * t, 0, py * t);
-    this.camera.position.copy(this.camTarget);
-    this.camera.lookAt(this.camLook);
+    this.camTX = px + 0.5;
+    this.camTY = Math.max(0.5, py + 0.5 - 5);
+    this.camInit = true;
+    this.clampCamera();
   }
-  setArrow(x: number, y: number, visible: boolean) { if (!this.arrow) return; this.arrow.visible = visible; this.arrow.position.set(x * this.tileSize, 2.2 + Math.sin(Date.now() / 300) * 0.25, y * this.tileSize); this.arrow.rotation.y = Date.now() / 500; }
+
+  setArrow(x: number, y: number, visible: boolean) {
+    this.arrow.x = x; this.arrow.y = y; this.arrow.visible = visible;
+  }
+
+  /** Trava a câmera nas bordas; quando o mapa cabe na tela, centraliza ele. */
+  private clampCamera() {
+    if (!this.map) return;
+    const vwT = this.vw / this.tile, vhT = this.vh / this.tile;
+    this.camTX = this.map.w <= vwT ? this.map.w / 2 : clamp(this.camTX, vwT / 2, this.map.w - vwT / 2);
+    this.camTY = this.map.h <= vhT ? this.map.h / 2 : clamp(this.camTY, vhT / 2, this.map.h - vhT / 2);
+  }
+
+  // ------------------------------------------------------------------ chão --
+  private drawGroundTile(x: number, y: number, ch: string, sx: number, sy: number) {
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    const indoor = this.map?.id === 'quarto';
+    if (indoor) {
+      // piso de madeira do quarto: tábuas com juntas desencontradas
+      ctx.fillStyle = b.ground[2]; ctx.fillRect(sx, sy, T, T);
+      ctx.fillStyle = b.ground[0];
+      ctx.fillRect(sx, sy + T / 2 - 0.5, T, 1);
+      ctx.fillRect(sx, sy + T - 0.5, T, 1);
+      const off = hash2(x, y, 61) < 0.5 ? 0 : T / 2;
+      ctx.fillRect(sx + off, sy, 1, T / 2);
+      ctx.fillRect(sx + ((off + T / 2) % T), sy + T / 2, 1, T / 2);
+      return;
+    }
+    if (ch === 'w') { this.drawWater(x, y, sx, sy); return; }
+    // grama base com ruído determinístico em duas escalas (nunca chapada)
+    const n = vnoise(x, y, 4, this.seed) * 0.65 + vnoise(x, y, 2, this.seed + 7) * 0.35;
+    const idx = n < 0.32 ? 1 : n < 0.58 ? 2 : n < 0.82 ? 1 : 3;
+    ctx.fillStyle = b.ground[idx]; ctx.fillRect(sx, sy, T, T);
+    // detalhe determinístico por tile: tufinho, pedrinha ou florzinha
+    const h1 = hash2(x, y, 5);
+    if (h1 < 0.4) {
+      ctx.fillStyle = b.ground[3];
+      ctx.fillRect(sx + T * 0.25, sy + T * 0.6, 1.5, T * 0.2);
+      ctx.fillRect(sx + T * 0.35, sy + T * 0.55, 1.5, T * 0.25);
+      ctx.fillStyle = b.ground[0];
+      ctx.fillRect(sx + T * 0.3, sy + T * 0.7, 1.5, T * 0.15);
+    } else if (h1 < 0.5) {
+      ctx.fillStyle = b.cliff[2]; ctx.fillRect(sx + T * 0.6, sy + T * 0.3, 3, 2);
+      ctx.fillStyle = b.cliff[1]; ctx.fillRect(sx + T * 0.6, sy + T * 0.3 + 2, 3, 1);
+    } else if (h1 < 0.56) {
+      const f = b.flower[Math.floor(hash2(x, y, 9) * b.flower.length) % b.flower.length];
+      ctx.fillStyle = f; ctx.fillRect(sx + T * 0.6, sy + T * 0.55, 3, 3);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(sx + T * 0.6, sy + T * 0.55, 1, 1);
+      ctx.fillStyle = b.ground[0]; ctx.fillRect(sx + T * 0.6 + 1, sy + T * 0.55 + 3, 1, 2);
+    }
+    if (ch === 'p') this.drawStonePath(x, y, sx, sy);
+    else if (ch === 's') this.drawSandPath(x, y, sx, sy);
+    else if (ch === 'g') this.drawTallGrass(x, y, sx, sy);
+    else if (ch === 'F') this.drawFlower(x, y, sx, sy);
+    else if (ch === 'B') this.drawBridge(sx, sy);
+    else if (ch === 'D') this.drawDoorMat(sx, sy);
+  }
+
+  private drawWater(x: number, y: number, sx: number, sy: number) {
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    ctx.fillStyle = b.water[1]; ctx.fillRect(sx, sy, T, T);
+    // ondas claras animadas pelo tempo, deslocadas por tile
+    ctx.fillStyle = b.water[3];
+    for (let k = 0; k < 2; k++) {
+      const wy = sy + T * (0.3 + k * 0.35) + Math.sin(this.clock * 2 + x * 1.3 + y * 0.7 + k * 2) * 1.5;
+      const off = hash2(x, y, 11 + k * 3) * T * 0.5;
+      ctx.fillRect(sx + off, wy, T * 0.28, 1.5);
+      ctx.fillRect(sx + T * 0.55 - off * 0.4, wy + T * 0.12, T * 0.2, 1.5);
+    }
+    ctx.fillStyle = b.water[0];
+    ctx.fillRect(sx + hash2(x, y, 13) * T * 0.7, sy + T * 0.75, 2, 2);
+    // borda escura onde a água encontra a terra
+    const m = this.map!;
+    const nb = (dx: number, dy: number) => m.rows[y + dy]?.[x + dx] !== 'w';
+    ctx.fillStyle = b.water[0];
+    if (nb(0, -1)) ctx.fillRect(sx, sy, T, 2);
+    if (nb(0, 1)) ctx.fillRect(sx, sy + T - 2, T, 2);
+    if (nb(-1, 0)) ctx.fillRect(sx, sy, 2, T);
+    if (nb(1, 0)) ctx.fillRect(sx + T - 2, sy, 2, T);
+  }
+
+  private drawStonePath(x: number, y: number, sx: number, sy: number) {
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    ctx.fillStyle = b.cliff[1]; ctx.fillRect(sx, sy, T, T);
+    const shade = hash2(x, y, 53);
+    ctx.fillStyle = shade < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.07)';
+    ctx.fillRect(sx, sy, T, T);
+    // lajes 2x2 com junta escura e brilho no topo
+    ctx.fillStyle = b.cliff[3];
+    ctx.fillRect(sx + T / 2 - 0.5, sy, 1, T);
+    ctx.fillRect(sx, sy + T / 2 - 0.5, T, 1);
+    ctx.fillStyle = b.cliff[2];
+    ctx.fillRect(sx + 1, sy + 1, T / 2 - 1, 1);
+    ctx.fillRect(sx + T / 2 + 1, sy + 1, T / 2 - 2, 1);
+    if (shade < 0.3) { ctx.fillStyle = b.cliff[3]; ctx.fillRect(sx + T * 0.3, sy + T * 0.2, 1, T * 0.3); }
+  }
+
+  private drawSandPath(x: number, y: number, sx: number, sy: number) {
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    ctx.fillStyle = b.path[2]; ctx.fillRect(sx, sy, T, T);
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 === 0 ? b.path[1] : b.path[3];
+      ctx.fillRect(sx + hash2(x, y, 31 + i) * (T - 3), sy + hash2(x, y, 37 + i) * (T - 3), 2, 2);
+    }
+    // pegadas claras no caminho
+    ctx.fillStyle = b.path[3];
+    ctx.fillRect(sx + T * 0.3, sy + T * 0.3, 4, 2);
+    ctx.fillRect(sx + T * 0.55, sy + T * 0.6, 4, 2);
+  }
+
+  private drawTallGrass(x: number, y: number, sx: number, sy: number) {
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    // base mais escura e tufos que balançam de leve com o tempo
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(sx, sy, T, T);
+    const sway = Math.sin(this.clock * 1.8 + x * 1.7 + y * 0.9) * 1.2;
+    for (let i = 0; i < 5; i++) {
+      const bx = sx + T * (0.14 + i * 0.18) + sway * (i % 2 === 0 ? 1 : -0.6);
+      const hgt = T * (0.34 + hash2(x, y, 17 + i) * 0.22);
+      ctx.fillStyle = i % 2 === 0 ? b.ground[3] : b.ground[2];
+      ctx.fillRect(bx, sy + T - hgt, 2, hgt);
+      ctx.fillStyle = b.ground[0];
+      ctx.fillRect(bx, sy + T - 3, 2, 3);
+    }
+  }
+
+  private drawFlower(x: number, y: number, sx: number, sy: number) {
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    const f = b.flower[Math.floor(hash2(x, y, 23) * b.flower.length) % b.flower.length];
+    ctx.fillStyle = b.ground[0];
+    ctx.fillRect(sx + T * 0.48, sy + T * 0.5, 2, T * 0.32);
+    ctx.fillStyle = f;
+    ctx.fillRect(sx + T * 0.38, sy + T * 0.32, 3, 3);
+    ctx.fillRect(sx + T * 0.56, sy + T * 0.32, 3, 3);
+    ctx.fillRect(sx + T * 0.47, sy + T * 0.24, 3, 3);
+    ctx.fillRect(sx + T * 0.47, sy + T * 0.4, 3, 3);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(sx + T * 0.47, sy + T * 0.32, 3, 3);
+  }
+
+  private drawBridge(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    ctx.fillStyle = '#8a5a34'; ctx.fillRect(sx, sy, T, T);
+    ctx.fillStyle = '#a8703e';
+    for (let i = 0; i < 4; i++) ctx.fillRect(sx + 1, sy + 1 + i * (T / 4), T - 2, T / 4 - 2);
+    ctx.fillStyle = '#3a2618';
+    ctx.fillRect(sx + 2, sy + 2, 1.5, 1.5); ctx.fillRect(sx + T - 4, sy + 2, 1.5, 1.5);
+    ctx.fillRect(sx + 2, sy + T - 4, 1.5, 1.5); ctx.fillRect(sx + T - 4, sy + T - 4, 1.5, 1.5);
+  }
+
+  private drawDoorMat(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    ctx.fillStyle = '#8a5a34'; ctx.fillRect(sx + T * 0.18, sy + T * 0.12, T * 0.64, T * 0.76);
+    ctx.fillStyle = '#3a2618'; ctx.fillRect(sx + T * 0.26, sy + T * 0.2, T * 0.48, T * 0.6);
+    ctx.fillStyle = '#c8a060'; ctx.fillRect(sx + T * 0.2, sy + T * 0.82, T * 0.6, T * 0.1);
+  }
+
+  // --------------------------------------------------------------- objetos --
+  /** Sombra elíptica suave no chão, sob personagens, árvores e prédios. */
+  private shadow(sx: number, sy: number, rx: number, ry: number, alpha = 0.2) {
+    const ctx = this.ctx;
+    ctx.fillStyle = `rgba(20,32,15,${alpha})`;
+    ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  private drawTree(x: number, y: number): Drawable {
+    const T = this.tile, b = this.biome;
+    const v = hash2(x, y, 31);
+    const tall = v < 0.25, fruity = v >= 0.65 && v < 0.9;
+    return {
+      sortY: (y + 1) * T, x, y,
+      draw: (sx, sy) => {
+        const ctx = this.ctx;
+        this.shadow(sx + T / 2, sy + T * 0.96, T * 0.42, T * 0.1, 0.18);
+        // tronco
+        ctx.fillStyle = '#6b4423'; ctx.fillRect(sx + T * 0.42, sy + T * 0.45, T * 0.16, T * 0.52);
+        ctx.fillStyle = '#4a2c14'; ctx.fillRect(sx + T * 0.52, sy + T * 0.45, T * 0.06, T * 0.52);
+        // copa em cachos: 3 círculos densos, luz de cima-esquerda
+        const cy = sy + (tall ? T * 0.18 : T * 0.3);
+        const r = tall ? T * 0.44 : T * 0.4;
+        ctx.fillStyle = b.treeDark;
+        ctx.beginPath(); ctx.arc(sx + T * 0.24, sy + T * 0.44, T * 0.28, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + T * 0.78, sy + T * 0.42, T * 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = b.tree;
+        ctx.beginPath(); ctx.arc(sx + T * 0.5, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = mixHex(b.tree, '#ffffff', 0.25);
+        ctx.beginPath(); ctx.arc(sx + T * 0.38, cy - r * 0.3, r * 0.45, 0, Math.PI * 2); ctx.fill();
+        if (fruity) {
+          ctx.fillStyle = b.flower[(x + y) % b.flower.length];
+          ctx.fillRect(sx + T * 0.3, sy + T * 0.42, 3, 3);
+          ctx.fillRect(sx + T * 0.66, sy + T * 0.3, 3, 3);
+        }
+      },
+    };
+  }
+
+  private drawWall(sx: number, sy: number) {
+    // muro baixo de pedra (1 tile, sem ocupar a tela como os blocos 3D)
+    const T = this.tile, b = this.biome, ctx = this.ctx;
+    this.shadow(sx + T / 2, sy + T * 0.96, T * 0.4, T * 0.08, 0.15);
+    ctx.fillStyle = b.cliff[1]; ctx.fillRect(sx + 1, sy + T * 0.34, T - 2, T * 0.62);
+    ctx.fillStyle = b.cliff[2]; ctx.fillRect(sx + 1, sy + T * 0.16, T - 2, T * 0.2);
+    ctx.fillStyle = b.cliff[3]; ctx.fillRect(sx + 1, sy + T * 0.16, T - 2, 2);
+    ctx.fillStyle = b.cliff[3];
+    ctx.fillRect(sx + T / 2 - 0.5, sy + T * 0.36, 1, T * 0.6);
+    ctx.fillRect(sx + 1, sy + T * 0.64, T - 2, 1);
+    ctx.fillStyle = b.cliff[0]; ctx.fillRect(sx + 1, sy + T * 0.94, T - 2, 2);
+  }
+
+  private drawFence(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    this.shadow(sx + T / 2, sy + T * 0.96, T * 0.36, T * 0.07, 0.15);
+    ctx.fillStyle = '#f8fafc';
+    for (const px of [0.18, 0.44, 0.7]) {
+      ctx.fillRect(sx + T * px, sy + T * 0.34, T * 0.13, T * 0.62);
+      // pontinha do mourão
+      ctx.beginPath();
+      ctx.moveTo(sx + T * px, sy + T * 0.34);
+      ctx.lineTo(sx + T * (px + 0.065), sy + T * 0.22);
+      ctx.lineTo(sx + T * (px + 0.13), sy + T * 0.34);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#e2e8f0'; ctx.fillRect(sx + T * 0.06, sy + T * 0.56, T * 0.88, T * 0.09);
+    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(sx + T * 0.06, sy + T * 0.56 + T * 0.09, T * 0.88, 1);
+  }
+
+  private drawSign(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    this.shadow(sx + T / 2, sy + T * 0.96, T * 0.3, T * 0.07, 0.15);
+    ctx.fillStyle = '#6b4423'; ctx.fillRect(sx + T * 0.46, sy + T * 0.42, T * 0.08, T * 0.54);
+    ctx.fillStyle = '#2e7d32'; ctx.fillRect(sx + T * 0.1, sy + T * 0.06, T * 0.8, T * 0.42);
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+    ctx.strokeRect(sx + T * 0.1 + 1, sy + T * 0.06 + 1, T * 0.8 - 2, T * 0.42 - 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx + T * 0.22, sy + T * 0.16, T * 0.56, 2);
+    ctx.fillRect(sx + T * 0.22, sy + T * 0.28, T * 0.4, 2);
+  }
+
+  private drawPC(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    if (this.map?.id === 'quarto') {
+      // PC do quarto: mesa de madeira + monitor aceso
+      ctx.fillStyle = '#6b4423'; ctx.fillRect(sx + T * 0.06, sy + T * 0.58, T * 0.88, T * 0.32);
+      ctx.fillStyle = '#1f2937'; ctx.fillRect(sx + T * 0.2, sy + T * 0.08, T * 0.6, T * 0.48);
+      ctx.fillStyle = '#67e8f9'; ctx.fillRect(sx + T * 0.24, sy + T * 0.12, T * 0.52, T * 0.4);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(sx + T * 0.3, sy + T * 0.16, T * 0.2, 2);
+      return;
+    }
+    // terminal do Centro Kibo: balcão claro com tela ciano
+    this.shadow(sx + T / 2, sy + T * 0.96, T * 0.3, T * 0.07, 0.15);
+    ctx.fillStyle = '#e0f2fe'; ctx.fillRect(sx + T * 0.22, sy + T * 0.3, T * 0.56, T * 0.66);
+    ctx.fillStyle = '#0ea5e9'; ctx.fillRect(sx + T * 0.28, sy + T * 0.36, T * 0.44, T * 0.3);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(sx + T * 0.32, sy + T * 0.4, T * 0.16, 2);
+    ctx.fillStyle = '#1f2937'; ctx.fillRect(sx + T * 0.42, sy + T * 0.72, T * 0.16, T * 0.1);
+  }
+
+  private drawBed(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    ctx.fillStyle = '#8b5a2b'; ctx.fillRect(sx + T * 0.04, sy + T * 0.1, T * 0.92, T * 0.86);
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(sx + T * 0.1, sy + T * 0.16, T * 0.8, T * 0.3);
+    ctx.fillStyle = '#22c55e'; ctx.fillRect(sx + T * 0.1, sy + T * 0.44, T * 0.8, T * 0.46);
+    ctx.fillStyle = '#16a34a'; ctx.fillRect(sx + T * 0.1, sy + T * 0.44, T * 0.8, 2);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(sx + T * 0.16, sy + T * 0.2, T * 0.3, T * 0.18);
+  }
+
+  private drawTower(sx: number, sy: number) {
+    const T = this.tile, ctx = this.ctx;
+    this.shadow(sx + T / 2, sy + T * 0.97, T * 0.44, T * 0.1, 0.2);
+    // corpo de pedra escura, 1,8 tile de altura, com ameias e ponta clara
+    ctx.fillStyle = '#2a2440'; ctx.fillRect(sx + T * 0.16, sy - T * 0.72, T * 0.68, T * 1.68);
+    ctx.fillStyle = '#3e3658'; ctx.fillRect(sx + T * 0.16, sy - T * 0.72, T * 0.68, T * 0.14);
+    ctx.fillStyle = '#2a2440';
+    for (const px of [0.16, 0.44, 0.72]) ctx.fillRect(sx + T * px, sy - T * 0.9, T * 0.12, T * 0.18);
+    ctx.fillStyle = '#8ae8ff';
+    ctx.beginPath();
+    ctx.moveTo(sx + T * 0.1, sy - T * 0.9);
+    ctx.lineTo(sx + T * 0.5, sy - T * 1.25);
+    ctx.lineTo(sx + T * 0.9, sy - T * 0.9);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff6a8'; ctx.fillRect(sx + T * 0.42, sy - T * 0.4, T * 0.16, T * 0.22);
+    ctx.fillStyle = '#5a5078'; ctx.fillRect(sx + T * 0.16, sy + T * 0.5, T * 0.68, 2);
+  }
+
+  private drawBuilding(x: number, y: number, kind: 'H' | 'L' | 'C' | 'G'): Drawable {
+    const T = this.tile;
+    const conf = {
+      H: { wall: '#f5ead0', wallDark: '#d9c9a3', roof: '#ef4444', roofDark: '#7f1d1d' },
+      L: { wall: '#e0f2fe', wallDark: '#b3d9f2', roof: '#0ea5e9', roofDark: '#0c4a6e' },
+      C: { wall: '#fef3c7', wallDark: '#ecd9a0', roof: '#22c55e', roofDark: '#14532d' },
+      G: { wall: '#e2e8f0', wallDark: '#bcc6d4', roof: '#f59e0b', roofDark: '#78350f' },
+    }[kind];
+    return {
+      sortY: (y + 1) * T, x, y,
+      draw: (sx, sy) => {
+        const ctx = this.ctx;
+        const cx = sx + T / 2; // centro do tile-base
+        const bottom = sy + T; // base do prédio = base do tile
+        const wallH = T * 1.0;
+        const eavesY = bottom - wallH;
+        const ridgeY = eavesY - T * 0.72;
+        const halfW = T; // prédio com 2 tiles de largura, centrado no tile
+        this.shadow(cx, bottom - 1, T * 0.95, T * 0.12, 0.18);
+        // parede
+        ctx.fillStyle = conf.wall;
+        ctx.fillRect(cx - halfW, eavesY, halfW * 2, wallH);
+        ctx.fillStyle = conf.wallDark;
+        ctx.fillRect(cx - halfW, bottom - 3, halfW * 2, 3);
+        ctx.fillRect(cx + halfW - 3, eavesY, 3, wallH);
+        // telhado de duas águas: triângulo com beiral e linhas de telha
+        ctx.fillStyle = conf.roof;
+        ctx.beginPath();
+        ctx.moveTo(cx - halfW - 3, eavesY);
+        ctx.lineTo(cx, ridgeY);
+        ctx.lineTo(cx + halfW + 3, eavesY);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = conf.roofDark;
+        ctx.fillRect(cx - halfW - 3, eavesY - 1, halfW * 2 + 6, 2);
+        const midY = eavesY - (eavesY - ridgeY) * 0.45;
+        const midHalf = halfW * 0.55;
+        ctx.fillRect(cx - midHalf, midY, midHalf * 2, 1.5);
+        const topY = eavesY - (eavesY - ridgeY) * 0.8;
+        const topHalf = halfW * 0.22;
+        ctx.fillRect(cx - topHalf, topY, topHalf * 2, 1.5);
+        // janelas com brilho quente
+        for (const wx of [-0.62, 0.62]) {
+          const jx = cx + T * wx - T * 0.17, jy = eavesY + T * 0.2;
+          ctx.fillStyle = '#fff6a8'; ctx.fillRect(jx, jy, T * 0.34, T * 0.34);
+          ctx.fillStyle = '#7a6a3a';
+          ctx.fillRect(jx + T * 0.16, jy, 1.5, T * 0.34);
+          ctx.fillRect(jx, jy + T * 0.16, T * 0.34, 1.5);
+        }
+        // porta na fachada
+        ctx.fillStyle = '#5a3418';
+        ctx.fillRect(cx - T * 0.18, bottom - T * 0.55, T * 0.36, T * 0.55);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(cx + T * 0.11, bottom - T * 0.28, 1.8, 0, Math.PI * 2); ctx.fill();
+        if (kind === 'C') {
+          // cruz verde do Centro Kibo acima da porta
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(cx - 1.5, eavesY + T * 0.08, 3, T * 0.2);
+          ctx.fillRect(cx - T * 0.07, eavesY + T * 0.13, T * 0.14, 3);
+        }
+        if (kind === 'G') {
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath(); ctx.arc(cx, eavesY + T * 0.16, T * 0.09, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath(); ctx.arc(cx, eavesY + T * 0.16, T * 0.05, 0, Math.PI * 2); ctx.fill();
+        }
+      },
+    };
+  }
+
+  /** Desenha um sprite (jogador, seguidor ou NPC) com sombra elíptica. */
+  private drawSpriteAt(url: string, pxTile: number, pyTile: number, sizeMul: number, bobPx: number) {
+    const T = this.tile, ctx = this.ctx;
+    const img = imgFor(url);
+    if (!img.complete || !img.naturalWidth) return;
+    const ox = (this.camTX * T - this.vw / 2);
+    const oy = (this.camTY * T - this.vh / 2);
+    const cx = (pxTile + 0.5) * T - ox;
+    const feetY = (pyTile + 1) * T - oy;
+    const s = T * sizeMul;
+    const shrink = Math.max(0.7, 1 - (bobPx / T) * 1.6);
+    this.shadow(cx, feetY - 1, T * 0.3 * shrink, T * 0.09 * shrink, 0.26);
+    ctx.drawImage(img, cx - s / 2, feetY - s - bobPx, s, s);
+  }
+
+  // ---------------------------------------------------------------- render --
   render() {
-    this.clock += 0.016;
-    if (this.waterTex) { this.waterTex.offset.x = Math.sin(this.clock * 0.5) * 0.08; this.waterTex.offset.y = this.clock * 0.02; }
-    for (let i = 0; i < this.grassMeshes.length; i++) {
-      const g = this.grassMeshes[i];
-      g.rotation.z = Math.sin(this.clock * 1.6 + i * 0.7) * 0.12;
-    }
-    if (this.particles && this.particleVel) {
-      const attr = this.particles.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < attr.count; i++) {
-        let y = attr.getY(i) + this.particleVel[i * 3 + 1] * 0.016;
-        let x = attr.getX(i) + this.particleVel[i * 3] * 0.016 + Math.sin(this.clock + i) * 0.004;
-        if (y < 0.5) y = 6.5; if (y > 7) y = 1;
-        if (x < 0) x = 38; if (x > 40) x = 0;
-        attr.setY(i, y); attr.setX(i, x);
-      }
-      attr.needsUpdate = true;
-    }
+    const now = performance.now();
+    const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0.016;
+    this.lastNow = now;
+    this.clock += dt;
+    if (this.backdropMode) this.backdropT += dt;
+    const ctx = this.ctx;
+    // o canvas pode ter mudado de tamanho (rotação do celular): reajusta
+    if (this.canvas.clientWidth !== this.vw || this.canvas.clientHeight !== this.vh) this.resize();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    // fora do mapa é grama escura do bioma, nunca céu vazio
+    ctx.fillStyle = this.biome.ground[0];
+    ctx.fillRect(0, 0, this.vw, this.vh);
+    const map = this.map;
+    if (!map) return;
+    const T = this.tile;
     if (this.backdropMode) {
-      this.backdropAngle += 0.0012;
-      const r = 16;
-      this.camera.position.set(Math.sin(this.backdropAngle) * r, 13, 10 + Math.cos(this.backdropAngle) * r * 0.5);
-      this.camera.lookAt(18, 0, 12);
+      // panorama lento da Vila Aurora, sem jogador
+      this.camTX = map.w / 2 + Math.sin(this.backdropT * 0.1) * 1.6;
+      this.camTY = map.h / 2 + Math.cos(this.backdropT * 0.07) * 1.0;
+      this.clampCamera();
     }
-    this.renderer.render(this.scene, this.camera);
+    const ox = this.camTX * T - this.vw / 2;
+    const oy = this.camTY * T - this.vh / 2;
+    const x0 = Math.max(0, Math.floor(ox / T));
+    const x1 = Math.min(map.w - 1, Math.ceil((ox + this.vw) / T));
+    const y0 = Math.max(0, Math.floor(oy / T));
+    const y1 = Math.min(map.h - 1, Math.ceil((oy + this.vh) / T));
+
+    // 1) chão por tile (grama, água, caminhos, grama alta, flores, ponte, porta)
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const ch = (map.rows[y]?.[x] || '.') as Tile;
+      this.drawGroundTile(x, y, ch, x * T - ox, y * T - oy);
+    }
+
+    // 2) objetos e personagens ordenados pela base Y (depth sort DS):
+    // quem está atrás da casa some atrás do telhado; quem está na frente
+    // aparece por cima dela. O jogador nunca fica por cima do telhado.
+    const items: Drawable[] = [];
+    // varredura 2 linhas acima: telhado da torre e copa das árvores passam do tile
+    const oy0 = Math.max(0, y0 - 2);
+    for (let y = oy0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const ch = (map.rows[y]?.[x] || '.') as Tile;
+      if (ch === 'T') items.push(this.drawTree(x, y));
+      else if (ch === 'H' && this.map?.id === 'quarto') items.push({ sortY: (y + 1) * T, x, y, draw: (sx, sy) => this.drawBed(sx, sy) });
+      else if (ch === 'H' || ch === 'L' || ch === 'C' || ch === 'G') items.push(this.drawBuilding(x, y, ch));
+      else if (ch === '#') items.push({ sortY: (y + 1) * T, x, y, draw: (sx, sy) => this.drawWall(sx, sy) });
+      else if (ch === 'f') items.push({ sortY: (y + 1) * T, x, y, draw: (sx, sy) => this.drawFence(sx, sy) });
+      else if (ch === 'S') items.push({ sortY: (y + 1) * T, x, y, draw: (sx, sy) => this.drawSign(sx, sy) });
+      else if (ch === 'P') items.push({ sortY: (y + 1) * T, x, y, draw: (sx, sy) => this.drawPC(sx, sy) });
+      else if (ch === 'E') items.push({ sortY: (y + 1) * T, x, y, draw: (sx, sy) => this.drawTower(sx, sy) });
+    }
+    // personagens entram na mesma ordenação, pela base (pés)
+    const bobPx = this.bob * T;
+    if (this.followerUrl) {
+      const sY = (this.fy + 1) * T;
+      items.push({ sortY: sY, x: 0, y: 0, draw: () => this.drawSpriteAt(this.followerUrl!, this.fx, this.fy, 0.85, bobPx * 0.8) });
+    }
+    for (const n of this.npcs) {
+      items.push({ sortY: (n.y + 1) * T, x: 0, y: 0, draw: () => this.drawSpriteAt(n.url, n.x, n.y, 1, 0) });
+    }
+    if (this.playerUrl) {
+      const sY = (this.py + 1) * T;
+      items.push({ sortY: sY, x: 0, y: 0, draw: () => this.drawSpriteAt(this.playerUrl!, this.px, this.py, 1, bobPx) });
+    }
+    items.sort((a, b) => a.sortY - b.sortY);
+    for (const it of items) it.draw(it.x * T - ox, it.y * T - oy);
+    // 3) seta do Modo Guiado: seta verde flutuante sobre o tile alvo
+    if (this.arrow.visible) {
+      const cx = (this.arrow.x + 0.5) * T - ox;
+      const tipY = (this.arrow.y + 0.5) * T - oy - T * 0.55 + Math.sin(this.clock * 4) * 3;
+      ctx.fillStyle = '#a3e635';
+      ctx.strokeStyle = '#365314'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, tipY);
+      ctx.lineTo(cx - T * 0.26, tipY - T * 0.42);
+      ctx.lineTo(cx - T * 0.1, tipY - T * 0.42);
+      ctx.lineTo(cx - T * 0.1, tipY - T * 0.72);
+      ctx.lineTo(cx + T * 0.1, tipY - T * 0.72);
+      ctx.lineTo(cx + T * 0.1, tipY - T * 0.42);
+      ctx.lineTo(cx + T * 0.26, tipY - T * 0.42);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    // 4) partículas do bioma (pontinhos 2D animados)
+    this.drawParticles(ox, oy, dt);
+  }
+
+  private drawParticles(ox: number, oy: number, dt: number) {
+    const T = this.tile, ctx = this.ctx, map = this.map;
+    if (!map || !this.particles.length) return;
+    const b = this.biome;
+    for (const p of this.particles) {
+      p.x += p.vx * dt + Math.sin(this.clock * 1.5 + p.phase) * 0.008;
+      p.y += p.vy * dt;
+      if (p.y > map.h + 0.5) { p.y = -0.5; p.x = Math.random() * map.w; }
+      if (p.y < -0.5) { p.y = map.h + 0.5; p.x = Math.random() * map.w; }
+      if (p.x < -0.5) p.x = map.w + 0.5;
+      if (p.x > map.w + 0.5) p.x = -0.5;
+      const sx = p.x * T - ox, sy = p.y * T - oy;
+      if (sx < -6 || sx > this.vw + 6 || sy < -6 || sy > this.vh + 6) continue;
+      const tw = b.particle === 'brilho' ? 0.45 + 0.4 * Math.sin(this.clock * 3 + p.phase) : 0.75;
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = b.particleColor;
+      if (b.particle === 'petala' || b.particle === 'folha') {
+        ctx.fillRect(sx - p.size / 2, sy - p.size / 4, p.size, p.size / 2);
+      } else {
+        ctx.beginPath(); ctx.arc(sx, sy, p.size / 2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 }
