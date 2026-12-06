@@ -2,6 +2,8 @@
 export class Narration {
   enabled = false;
   private speaking = false;
+  /** Trava curta entre falas de batalha, para a voz não empilhar. */
+  private lastBattleAt = 0;
   setEnabled(v: boolean) { this.enabled = v; if (!v) this.stop(); }
   toggle(): boolean { this.setEnabled(!this.enabled); return this.enabled; }
   stop() { try { window.speechSynthesis?.cancel(); } catch { /* sem TTS */ } this.speaking = false; }
@@ -20,6 +22,23 @@ export class Narration {
       this.speaking = true;
       window.speechSynthesis.speak(u);
     } catch { /* fallback visual já exibido */ }
+  }
+  /**
+   * Narração de batalha: a voz só fala o crítico e o final.
+   * 'critical' respeita uma trava curta (~1,2 s) para não empilhar falas;
+   * 'final' sempre fala e cancela a fala anterior (a vitória/derrota
+   * passa por cima de qualquer fala crítica que ainda esteja no ar).
+   * Golpe comum não passa por aqui: o log de texto mostra tudo, a voz fica quieta.
+   */
+  speakBattle(text: string, kind: 'critical' | 'final') {
+    if (kind !== 'critical' && kind !== 'final') return;
+    if (!this.enabled) return;
+    if (kind === 'critical') {
+      const now = Date.now();
+      if (now - this.lastBattleAt < 1200) return;
+      this.lastBattleAt = now;
+    }
+    this.speak(text); // speak() já cancela a fala anterior
   }
   get isSpeaking() { return this.speaking; }
 }
