@@ -2,7 +2,6 @@
 import { getKiboMon, type KiboMonDef } from '../data/kibomons';
 import { getMove, effectiveness } from '../data/moves';
 import { audio } from '../audio/audio';
-import { narration } from '../audio/narration';
 
 export interface PartyMon { id: number; level: number; hp: number; maxHp: number; xp: number; nickname?: string; shiny?: boolean; box?: number; }
 export function makePartyMon(id: number, level: number): PartyMon {
@@ -16,13 +15,15 @@ export function movesFor(m: PartyMon): string[] {
   const learned = def.moves.filter(x => x.level <= m.level).map(x => x.move);
   return learned.slice(-4).length ? learned.slice(-4) : ['Investida'];
 }
-export function calcDamage(att: PartyMon, defMon: PartyMon, moveName: string): { dmg: number; eff: number; moveType: string } {
+export function calcDamage(att: PartyMon, defMon: PartyMon, moveName: string): { dmg: number; eff: number; moveType: string; crit: boolean } {
   const move = getMove(moveName); const a = getKiboMon(att.id); const d = getKiboMon(defMon.id);
-  if (move.power === 0) return { dmg: 0, eff: 1, moveType: move.type };
+  if (move.power === 0) return { dmg: 0, eff: 1, moveType: move.type, crit: false };
   const eff = effectiveness(move.type, d.types);
+  // Acerto crítico: 1 em 16, dano x1,5. A voz só fala nesse caso (e no super eficaz).
+  const crit = Math.random() < 1 / 16;
   const base = Math.floor((((2 * att.level / 5 + 2) * move.power * (a.stats.atk / Math.max(1, d.stats.def))) / 50) + 2);
   const stab = a.types.includes(move.type) ? 1.5 : 1;
-  return { dmg: Math.max(1, Math.floor(base * eff * stab * (0.85 + Math.random() * 0.3))), eff, moveType: move.type };
+  return { dmg: Math.max(1, Math.floor(base * eff * stab * (crit ? 1.5 : 1) * (0.85 + Math.random() * 0.3))), eff, moveType: move.type, crit };
 }
 export function xpNeeded(level: number): number { return level * 20; }
 export function gainXp(m: PartyMon, amount: number): { leveled: boolean; evolvedTo?: number; newLevel: number } {
@@ -55,4 +56,4 @@ export function narrateBattleHint(moveName: string, eff: number, guided: boolean
   if (eff < 1) return `${moveName} é pouco eficaz. Tente outro golpe.`;
   return '';
 }
-export function playBattleMusic() { audio.playTrack('battle'); narration.speak('A batalha começou! Escolha seu golpe com sabedoria.'); }
+export function playBattleMusic() { audio.playTrack('battle'); }
