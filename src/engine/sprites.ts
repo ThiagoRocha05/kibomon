@@ -207,7 +207,9 @@ export function animalOf(id: number): PetSpec {
 type Ramp = [string, string, string, string, string];
 
 function drawEyes(p: Pix, x1: number, x2: number, y: number, iris: string, big = false) {
-  const rx = big ? 1.5 : 1.1, ry = big ? 1.8 : 1.4;
+  // Olhos grandes, estilo Luzaria: na batalha o sprite é grande e o rosto
+  // precisa ler de longe. `big` é para os iniciais e evoluções finais.
+  const rx = big ? 1.5 : 1.3, ry = big ? 1.8 : 1.6;
   for (const ex of [x1, x2]) {
     p.ellipse(ex, y, rx, ry, '#ffffff'); // esclera
     p.ellipse(ex, y + 0.3, rx * 0.75, ry * 0.7, iris); // íris
@@ -216,7 +218,7 @@ function drawEyes(p: Pix, x1: number, x2: number, y: number, iris: string, big =
   }
 }
 
-function drawPet(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iris: string, stage: number, back: boolean, rnd: () => number) {
+function drawPet(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iris: string, stage: number, back: boolean, rnd: () => number, starter = false) {
   const cx = 8;
   const big = stage === 3;
   const bw = (stage === 3 ? 4.4 : stage === 2 ? 3.9 : 3.3);
@@ -227,7 +229,12 @@ function drawPet(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iri
   if (spec.tail === 'long') { p.ellipse(cx + bw + 0.6, bcy - 0.4, 1.3, 0.8, body[2]); p.ellipse(cx + bw + 1.4, bcy - 1, 0.9, 0.7, light[1]); }
   if (spec.tail === 'curly') { p.ellipse(cx + bw + 0.5, bcy - 0.5, 1, 1, body[1]); p.ellipse(cx + bw + 0.9, bcy - 1.2, 0.7, 0.7, body[0]); }
   if (spec.tail === 'up') { p.ellipse(cx + bw + 0.4, bcy - 1.2, 0.9, 1.4, body[2]); p.ellipse(cx + bw + 0.4, bcy - 2.2, 0.7, 0.8, light[1]); }
-  if (spec.tail === 'flame') { p.tri(cx + bw, bcy - 1, cx + bw + 1.4, bcy - 3, cx + bw + 0.2, bcy, '#f97316'); p.tri(cx + bw, bcy - 1, cx + bw + 0.8, bcy - 2, cx + bw, bcy, '#facc15'); }
+  if (spec.tail === 'flame') {
+    // Rabo de chama do gatinho de fogo: maior no inicial, para ler de costas.
+    const tip = starter ? 4 : 3;
+    p.tri(cx + bw, bcy - 1, cx + bw + 1.4, bcy - tip, cx + bw + 0.2, bcy, '#f97316'); p.tri(cx + bw, bcy - 1, cx + bw + 0.8, bcy - 2, cx + bw, bcy, '#facc15');
+    if (starter) p.tri(cx + bw + 0.4, bcy - 1, cx + bw + 1, bcy - tip - 0.8, cx + bw + 0.6, bcy, '#fde047');
+  }
   if (spec.tail === 'feather') { p.tri(cx - 2.4, bcy + 1, cx - 4.4, bcy + 2.4, cx - 2.2, bcy + 2.2, dark[1]); p.tri(cx - 1.4, bcy + 1.4, cx - 3.4, bcy + 2.8, cx - 1.2, bcy + 2.6, body[2]); }
   if (spec.wings) {
     p.ellipse(cx - bw - 0.6, bcy - 1.2, 1.7, 1.2, dark[1]); p.ellipse(cx + bw + 0.6, bcy - 1.2, 1.7, 1.2, dark[1]);
@@ -288,8 +295,16 @@ function drawPet(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iri
   }
   if (spec.crest) { p.tri(cx - 1.4, hcy - 2.2, cx, hcy - 4, cx + 1.4, hcy - 2.2, dark[1]); p.tri(cx - 0.7, hcy - 2.2, cx, hcy - 3.2, cx + 0.7, hcy - 2.2, light[1]); }
   if (spec.leaf) {
-    p.ellipse(cx - 1.8, hcy - 2.6, 1.5, 0.9, light[1]); p.ellipse(cx + 1.8, hcy - 2.6, 1.5, 0.9, light[1]);
-    p.ellipse(cx, hcy - 3, 1.2, 1, '#22c55e');
+    // Folha na cabeça do brotinho: maior no inicial, para ler de frente e de costas.
+    const lr = starter ? 1.9 : 1.5, ly = starter ? 3.2 : 2.6;
+    p.ellipse(cx - 1.8, hcy - ly, lr, 0.9, light[1]); p.ellipse(cx + 1.8, hcy - ly, lr, 0.9, light[1]);
+    p.ellipse(cx, hcy - (starter ? 3.6 : 3), starter ? 1.5 : 1.2, starter ? 1.3 : 1, '#22c55e');
+  }
+  // Topete de chama na testa do gatinho de fogo (só o inicial de Fogo):
+  // de frente, ele se lê como "gato de fogo" à primeira vista.
+  if (starter && spec.tail === 'flame') {
+    p.tri(cx - 0.9, hcy - 2, cx, hcy - 3.8, cx + 0.9, hcy - 2, '#f97316');
+    p.tri(cx - 0.4, hcy - 2, cx, hcy - 3, cx + 0.4, hcy - 2, '#facc15');
   }
   if (spec.antennae) {
     p.line(cx - 1.4, hcy - 2.4, cx - 2.2, hcy - 4, dark[2]); p.line(cx + 1.4, hcy - 2.4, cx + 2.2, hcy - 4, dark[2]);
@@ -299,7 +314,7 @@ function drawPet(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iri
 
   // ---- rosto: olhos grandes, focinho/bico, bochechas, boca ----
   const ey = Math.round(hcy - 0.4);
-  drawEyes(p, Math.round(cx - 1.9), Math.round(cx + 1.9), ey, iris);
+  drawEyes(p, Math.round(cx - 1.9), Math.round(cx + 1.9), ey, iris, big || starter);
   // bochechas
   p.ellipse(cx - hrx + 0.8, hcy + 1.3, 0.9, 0.6, '#ff8fae');
   p.ellipse(cx + hrx - 0.8, hcy + 1.3, 0.9, 0.6, '#ff8fae');
@@ -330,7 +345,7 @@ function drawPet(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iri
 }
 
 /** Corpo único (peixe, fantasma, pedra, estrela, gosma, olho, sapo). */
-function drawSingle(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iris: string, stage: number, back: boolean, rnd: () => number) {
+function drawSingle(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, iris: string, stage: number, back: boolean, rnd: () => number, starter = false) {
   const cx = 8, cy = 8.5;
   const isFish = spec.tail === 'fin';
   const isGhost = !!spec.ghost;
@@ -338,14 +353,20 @@ function drawSingle(p: Pix, spec: PetSpec, body: Ramp, dark: Ramp, light: Ramp, 
     // peixe: corpo oval, rabo em leque atrás, barbatana em cima, bolhas
     p.tri(cx - 4, cy - 0.5, cx - 6.4, cy - 2.4, cx - 6.4, cy + 1.4, dark[1]);
     p.tri(cx - 4, cy + 0.5, cx - 6.2, cy + 2.2, cx - 6.2, cy - 0.4, body[2]);
+    // Leque do rabo maior no inicial: de costas, é o que identifica o peixe.
+    if (starter) p.tri(cx - 4, cy - 0.2, cx - 7, cy - 1.2, cx - 7, cy + 1, body[1]);
     p.shadedEllipse(cx, cy, 4.6, 3.2, body);
     p.ellipse(cx - 0.4, cy + 1, 2.6, 1.4, body[0]); // barriga clara
     p.tri(cx - 1, cy - 2.8, cx + 1, cy - 2.8, cx, cy - 4.4, dark[1]); // barbatana dorsal
     p.ellipse(cx + 1, cy - 3.4, 0.6, 0.6, light[1]);
     p.line(cx - 1.6, cy - 1, cx - 1.6, cy + 1.6, dark[2]); // guelra
+    p.ellipse(cx + 0.5, cy + 1.3, 1.3, 0.8, dark[1]); // barbatana peitoral
+    p.ellipse(cx + 0.5, cy + 1.1, 0.7, 0.4, light[1]);
     if (!back) {
-      drawEyes(p, cx + 2.2, cx + 2.2, Math.round(cy - 0.8), iris);
-      p.ellipse(cx + 3.6, cy + 0.6, 0.6, 0.5, '#7a2238'); // boquinha de peixe
+      // DOIS olhos separados e visíveis (antes os dois estavam no mesmo x,
+      // então só aparecia um). Olhos grandes no inicial.
+      drawEyes(p, cx + 1, cx + 3.4, Math.round(cy - 0.6), iris, starter);
+      p.ellipse(cx + 3.6, cy + 0.8, 0.7, 0.6, '#7a2238'); // boquinha de peixe
       p.ellipse(cx + 4.6, cy - 2.4, 0.5, 0.5, '#bae6fd'); // bolha
       p.ellipse(cx + 5.4, cy - 3.4, 0.4, 0.4, '#e0f2fe');
     }
@@ -446,9 +467,12 @@ export function makeSprite(id: number, view: 'front' | 'back' | 'icon' = 'front'
   // detalhe de fogo na cauda dos de Fogo (Brasinha e família)
   const fireTail = def.types.includes('Fogo') && spec.plan === 'pet' && spec.tail !== 'flame';
   const s2: PetSpec = fireTail ? { ...spec, tail: 'flame' } : spec;
+  // Os 3 iniciais (Folhinho #1, Brasinha #4, Aguinho #7) ganham olhos
+  // maiores e marcadores mais fortes, para se lerem à primeira vista na batalha.
+  const starter = id === 1 || id === 4 || id === 7;
   if (s2.plan === 'robo') drawRobo(p, body, dark, light, iris, back);
-  else if (s2.plan === 'single') drawSingle(p, s2, body, dark, light, iris, stage, back, rnd);
-  else drawPet(p, s2, body, dark, light, iris, stage, back, rnd);
+  else if (s2.plan === 'single') drawSingle(p, s2, body, dark, light, iris, stage, back, rnd, starter);
+  else drawPet(p, s2, body, dark, light, iris, stage, back, rnd, starter);
   return p.render(size);
 }
 
