@@ -130,13 +130,45 @@ export class UI {
 
   renderTouch(cbs: { dir: (d: 'up' | 'down' | 'left' | 'right' | null) => void; confirm: () => void; cancel: () => void }) {
     const t = el('touch');
-    t.innerHTML = `<div class="dpad"><button data-d="up">▲</button><button data-d="left">◀</button><button data-d="down">▼</button><button data-d="right">▶</button></div><div class="abtns"><button id="t-a">A</button><button id="t-b">B</button></div>`;
-    t.querySelectorAll('[data-d]').forEach((b) => {
-      const d = (b as HTMLElement).dataset.d as 'up' | 'down' | 'left' | 'right';
-      b.addEventListener('pointerdown', () => cbs.dir(d)); b.addEventListener('pointerup', () => cbs.dir(null)); b.addEventListener('pointerleave', () => cbs.dir(null));
-    });
-    (document.getElementById('t-a') as HTMLButtonElement).onclick = cbs.confirm;
-    (document.getElementById('t-b') as HTMLButtonElement).onclick = cbs.cancel;
+    t.innerHTML = `<div class="dpad" id="dpad" role="group" aria-label="Direcional"><span class="dk up">▲</span><span class="dk left">◀</span><span class="dk down">▼</span><span class="dk right">▶</span><i class="dknob"></i></div><div class="abtns"><button id="t-b" aria-label="Voltar">B</button><button id="t-a" aria-label="Confirmar">A</button></div>`;
+    const buzz = (ms = 8) => { try { navigator.vibrate?.(ms); } catch { /* sem vibração */ } };
+    // direcional estilo analógico: o dedo pode deslizar de um lado para o outro sem soltar
+    const pad = document.getElementById('dpad') as HTMLElement;
+    const knob = pad.querySelector('.dknob') as HTMLElement;
+    let cur: 'up' | 'down' | 'left' | 'right' | null = null;
+    let pid = -1;
+    const apply = (e: PointerEvent) => {
+      const r = pad.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy), max = r.width * 0.3;
+      const k = len > max ? max / len : 1;
+      knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+      let d: typeof cur = cur;
+      if (len < r.width * 0.12) d = null;
+      else {
+        const ax = Math.abs(dx), ay = Math.abs(dy);
+        // histerese: segue no mesmo eixo até o outro passar 30% à frente (evita tremer na diagonal)
+        const useH = cur === 'left' || cur === 'right' ? ax * 1.3 > ay : cur === 'up' || cur === 'down' ? ax > ay * 1.3 : ax > ay;
+        d = useH ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      }
+      if (d !== cur) { cur = d; cbs.dir(d); if (d) buzz(6); }
+      pad.dataset.on = d ?? '';
+    };
+    const release = () => { pid = -1; cur = null; cbs.dir(null); knob.style.transform = ''; pad.dataset.on = ''; };
+    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { pad.setPointerCapture(pid); } catch { /* ok */ } apply(e); });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) { e.preventDefault(); apply(e); } });
+    pad.addEventListener('pointerup', (e) => { if (e.pointerId === pid) release(); });
+    pad.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) release(); });
+    pad.addEventListener('contextmenu', (e) => e.preventDefault());
+    // A e B respondem ao toque (não ao clique) e mostram o botão afundado
+    const press = (id: string, fn: () => void) => {
+      const b = document.getElementById(id) as HTMLButtonElement;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); buzz(10); fn(); });
+      const up = () => b.classList.remove('down');
+      b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    };
+    press('t-a', cbs.confirm); press('t-b', cbs.cancel);
   }
 
   showTitle(state: GameState, hasSave: boolean, cbs: { onNew: () => void; onContinue: () => void; onToggleGuided: () => void; onToggleNarration: () => void }) {

@@ -840,3 +840,19 @@ body, button, input, .hp-balloon, .hp-balloon *, .battle-log, .action-btn, .capt
 @media (orientation: portrait), (max-width: 700px) { #battle.pk .pk-hero-back { left: 4%; bottom: 14%; } }
 @media (orientation: landscape) and (min-width: 701px) { #battle.pk .pk-hero-back { bottom: 14%; } }
 @media (prefers-reduced-motion: reduce) { #battle.pk .pk-hero-back { animation: none !important; opacity: 0; } }
+
+/* Controles de toque v2: direcional analógico, A e B grandes, sem seleção nem zoom */
+#touch, #touch * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#touch { align-items: flex-end; }
+#touch .dpad { position: relative; display: block; width: clamp(128px, 34vw, 176px); height: clamp(128px, 34vw, 176px); border-radius: 50%; background: radial-gradient(circle at 50% 45%, rgba(255,248,228,.55), rgba(36,26,48,.55) 72%); border: 3px solid var(--ink, #241a30); box-shadow: inset 0 0 0 3px rgba(255,255,255,.25), 0 4px 0 rgba(20,16,28,.5); pointer-events: auto; }
+#touch .dpad .dk { position: absolute; color: #fff8e4; font-size: clamp(16px, 4.4vw, 22px); text-shadow: 0 2px 0 #241a30; opacity: .85; transition: transform .08s, opacity .08s; pointer-events: none; }
+#touch .dpad .dk.up { left: 50%; top: 8%; transform: translateX(-50%); } #touch .dpad .dk.down { left: 50%; bottom: 8%; transform: translateX(-50%); }
+#touch .dpad .dk.left { left: 9%; top: 50%; transform: translateY(-50%); } #touch .dpad .dk.right { right: 9%; top: 50%; transform: translateY(-50%); }
+#touch .dpad[data-on="up"] .dk.up, #touch .dpad[data-on="down"] .dk.down, #touch .dpad[data-on="left"] .dk.left, #touch .dpad[data-on="right"] .dk.right { color: #ffd84a; opacity: 1; }
+#touch .dpad .dknob { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22% 0 0 -22%; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff8e4, #e8c870 70%); border: 3px solid #241a30; box-shadow: 0 3px 0 rgba(20,16,28,.55); pointer-events: none; transition: transform .07s; }
+#touch .abtns { gap: 14px; align-items: flex-end; padding-bottom: 6px; }
+#touch .abtns button { font: 400 clamp(22px, 5.6vw, 28px) var(--px, monospace); color: #241a30; border: 3px solid #241a30; border-radius: 50%; box-shadow: inset 0 4px 0 rgba(255,255,255,.4), inset 0 -5px 0 rgba(0,0,0,.2), 0 5px 0 #0c0810; transition: transform .05s, box-shadow .05s; }
+#touch .abtns #t-a { width: clamp(76px, 20vw, 96px); height: clamp(76px, 20vw, 96px); background: #e84a4a; color: #fff; text-shadow: 0 2px 0 rgba(20,16,28,.5); margin-bottom: 22px; }
+#touch .abtns #t-b { width: clamp(58px, 15vw, 72px); height: clamp(58px, 15vw, 72px); background: #4a86e8; color: #fff; text-shadow: 0 2px 0 rgba(20,16,28,.5); }
+#touch .abtns button.down { transform: translateY(4px); box-shadow: inset 0 3px 0 rgba(0,0,0,.25), 0 1px 0 #0c0810; filter: brightness(.92); }
+@media (hover: none) and (pointer: coarse) { #touch { display: flex; } #dialog { bottom: 200px; } }
