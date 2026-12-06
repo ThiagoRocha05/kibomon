@@ -82,7 +82,7 @@ function buildCity(id: string, idx: number, pathTile: 'p' | 's', pond: boolean):
   g[3][gx] = 'G'; g[3][cx] = 'C';
   for (let y = 4; y <= 5; y++) { g[y][gx] = '.'; g[y][cx] = '.'; }
   // casas
-  const houses: [number, number][] = [[gx + (left ? 5 : -5), 3], [left ? 3 : 15, 9], [left ? 15 : 3, 9], [gx, 10]];
+  const houses: [number, number][] = [[gx + (left ? 5 : -5), 3], [left ? 3 : 15, 9], [left ? 15 : 3, 9], [left ? 7 : 12, 10]];
   houses.forEach(([x, y], i) => { if (i < 2 + Math.floor(r() * 3) && g[y][x] === '.' && x !== DOOR && x + 1 !== DOOR) { g[y][x] = 'H'; } });
   if (pond) { for (let y = 9; y <= 11; y++) for (let x = 12; x <= 15; x++) set(g, x, y, 'w', true); }
   // árvores, flores e cercas

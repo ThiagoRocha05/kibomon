@@ -22,6 +22,8 @@ export class UI {
   private dialogIdx = 0; private dialogLines: string[] = []; private dialogCb: (() => void) | null = null;
   private battleView: 'actions' | 'moves' | 'team' | 'items' = 'actions';
   private lastBattleOpts: Parameters<UI['renderBattle']>[0] | null = null;
+  private typeTimer = 0;
+  private hudMoreOpen = false;
   showBanner(text: string) { const b = el('banner'); b.textContent = text; b.classList.add('show'); window.setTimeout(() => b.classList.remove('show'), 4200); }
   /** Banner verde de rota (referência 1, estilo Diamond DS): seta + de onde para onde. */
   showRouteBanner(from: string, to: string, dir: 'down' | 'up') {
@@ -34,15 +36,45 @@ export class UI {
   showDialog(lines: string[], speaker = '', onEnd?: () => void) {
     this.dialogLines = lines; this.dialogIdx = 0; this.dialogCb = onEnd || null;
     const d = el('dialog'); d.classList.add('show');
-    const render = () => { d.innerHTML = `<div class="dlg-speaker">${speaker || '—'}</div><div class="dlg-text">${this.dialogLines[this.dialogIdx]}</div><div class="dlg-hint">Z / Enter / toque para continuar ▸</div>`; };
+    // Texto digitando, como nos RPGs de DS. O texto inteiro já fica no DOM
+    // (a parte que falta só está invisível), então nada pula de lugar e o
+    // innerText continua completo. Em automação ou com movimento reduzido,
+    // o texto aparece de uma vez.
+    const instant = navigator.webdriver || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const render = () => {
+      const line = this.dialogLines[this.dialogIdx] ?? '';
+      const typed = !instant && !/[<>]/.test(line);
+      d.innerHTML = `<div class="dlg-speaker">${speaker || '...'}</div><div class="dlg-text">${typed ? `<span class="tw-on"></span><span class="tw-off">${esc(line)}</span>` : line}</div><div class="dlg-hint"><span class="dlg-hint-txt">Z / Enter / toque</span><i class="dlg-next">▼</i></div>`;
+      if (this.typeTimer) { window.clearInterval(this.typeTimer); this.typeTimer = 0; }
+      if (!typed) { d.classList.add('typed'); return; }
+      d.classList.remove('typed');
+      const on = d.querySelector('.tw-on') as HTMLElement, off = d.querySelector('.tw-off') as HTMLElement;
+      const chars = Array.from(line); let n = 0;
+      this.typeTimer = window.setInterval(() => {
+        n = Math.min(chars.length, n + 2);
+        on.textContent = chars.slice(0, n).join(''); off.textContent = chars.slice(n).join('');
+        if (n >= chars.length) { window.clearInterval(this.typeTimer); this.typeTimer = 0; d.classList.add('typed'); }
+      }, 28);
+    };
     render();
-    d.onclick = () => { this.dialogIdx++; if (this.dialogIdx >= this.dialogLines.length) { d.classList.remove('show'); d.onclick = null; const cb = this.dialogCb; this.dialogCb = null; cb?.(); } else render(); };
+    d.onclick = () => {
+      // primeiro toque completa a frase; o segundo avança
+      if (this.typeTimer) {
+        window.clearInterval(this.typeTimer); this.typeTimer = 0;
+        const on = d.querySelector('.tw-on'), off = d.querySelector('.tw-off');
+        if (on && off) { on.textContent = (on.textContent || '') + (off.textContent || ''); off.textContent = ''; }
+        d.classList.add('typed'); return;
+      }
+      this.dialogIdx++;
+      if (this.dialogIdx >= this.dialogLines.length) { d.classList.remove('show'); d.onclick = null; const cb = this.dialogCb; this.dialogCb = null; cb?.(); } else render();
+    };
   }
   advanceDialog(): boolean {
     const d = el('dialog'); if (!d.classList.contains('show')) return false;
     (d as HTMLElement).click(); return true;
   }
-  hideDialog() { el('dialog').classList.remove('show'); }
+  hideDialog() { if (this.typeTimer) { window.clearInterval(this.typeTimer); this.typeTimer = 0; } el('dialog').classList.remove('show'); }
   showMenu(title: string, items: { label: string; hint?: string; onSelect: () => void }[]) {
     const m = el('menu'); m.classList.add('show');
     m.innerHTML = `<div class="menu-card"><h2>${title}</h2><div class="menu-items">${items.map((it, i) => `<button class="menu-item" data-i="${i}">${it.label}${it.hint ? `<span>${it.hint}</span>` : ''}</button>`).join('')}</div><button class="menu-close">Fechar (X)</button></div>`;
@@ -57,20 +89,33 @@ export class UI {
   renderHUD(state: GameState, cbs: { onMenu: () => void; onNarration: () => void; onGuided: () => void; onSave: () => void }) {
     const h = el('hud');
     const first = state.party[0];
-    const firstName = first ? `${getKiboMon(first.id).name} Nv.${first.level} HP ${first.hp}/${first.maxHp}` : 'Sem parceiro ainda';
+    // HUD compacto: faixa com o nome do lugar e o parceiro com barrinha de HP.
+    // Dinheiro, itens e KiboDex ficam recolhidos no botão "i".
+    const pct = first ? Math.max(0, Math.min(1, first.hp / first.maxHp)) : 0;
+    const hpCol = pct > 0.5 ? '#3cc85a' : pct > 0.25 ? '#f0c040' : '#e8483a';
+    const party = first
+      ? `<div class="hud-party" title="${getKiboMon(first.id).name} Nv.${first.level} HP ${first.hp}/${first.maxHp}"><img src="${sprite(first.id, 'icon')}" alt="" /><span class="hud-pname">${getKiboMon(first.id).name}<small>Nv.${first.level}</small></span><span class="hud-hp"><i style="width:${pct * 100}%;background:${hpCol}"></i></span></div>`
+      : '';
     h.innerHTML = `
       <div class="hud-left">
-        <div class="hud-title">🌟 KiboMon <small>${state.currentCity}</small></div>
-        <div class="hud-sub">${state.playerName} • 💰 ${state.money} • 🔮 x${state.orbes} • 🧪 x${state.potions} • 🏅 ${state.badges.length}/${badgeGoal(state.flags)}</div>
-        <div class="hud-sub">Parceiro: ${firstName}</div>
-        <div class="hud-sub">📖 ${state.caught.length}/${DEX_SIZE} • 🔥 ${state.captureStreak} • ✨ ${state.shinyCount}</div>
+        <div class="hud-place"><span class="hud-pin">◆</span><span class="hud-place-name">${state.currentCity}</span><span class="hud-badges" title="Insígnias">🏅${state.badges.length}/${badgeGoal(state.flags)}</span></div>
+        ${party}
+        <details class="hud-more" ${this.hudMoreOpen ? 'open' : ''}>
+          <summary aria-label="Mais informações">i</summary>
+          <div class="hud-more-box">
+            <b>${state.playerName}</b>
+            <span>💰 ${state.money}</span><span>🔮 x${state.orbes}</span><span>🧪 x${state.potions}</span>
+            <span>📖 ${state.caught.length}/${DEX_SIZE}</span><span>🔥 ${state.captureStreak}</span><span>✨ ${state.shinyCount}</span>
+          </div>
+        </details>
       </div>
       <div class="hud-right">
-        <button id="btn-narr" class="hud-btn">🗣️ Voz: ${state.narrationOn ? 'ON' : 'OFF'}</button>
-        <button id="btn-guided" class="hud-btn">🧒 Guia: ${state.guided ? 'ON' : 'OFF'}</button>
-        <button id="btn-save" class="hud-btn">💾 Salvar</button>
-        <button id="btn-menu" class="hud-btn">☰ Menu</button>
+        <button id="btn-narr" class="hud-btn" title="Narração"><span class="hb-ico">🗣️</span><span class="hb-txt">Voz: ${state.narrationOn ? 'ON' : 'OFF'}</span></button>
+        <button id="btn-guided" class="hud-btn" title="Modo Guiado"><span class="hb-ico">🧒</span><span class="hb-txt">Guia: ${state.guided ? 'ON' : 'OFF'}</span></button>
+        <button id="btn-save" class="hud-btn" title="Salvar"><span class="hb-ico">💾</span><span class="hb-txt">Salvar</span></button>
+        <button id="btn-menu" class="hud-btn hud-menu" title="Menu (M)"><span class="hb-ico">☰</span><span class="hb-txt">Menu</span></button>
       </div>`;
+    (h.querySelector('.hud-more') as HTMLDetailsElement).addEventListener('toggle', (e) => { this.hudMoreOpen = (e.target as HTMLDetailsElement).open; });
     (document.getElementById('btn-narr') as HTMLButtonElement).onclick = cbs.onNarration;
     (document.getElementById('btn-guided') as HTMLButtonElement).onclick = cbs.onGuided;
     (document.getElementById('btn-save') as HTMLButtonElement).onclick = cbs.onSave;
@@ -90,26 +135,30 @@ export class UI {
 
   showTitle(state: GameState, hasSave: boolean, cbs: { onNew: () => void; onContinue: () => void; onToggleGuided: () => void; onToggleNarration: () => void }) {
     const m = el('menu'); m.classList.add('show'); m.classList.add('title-menu');
-    m.innerHTML = `<div class="menu-card title-card">
-      <div class="title-logo">KiboMon</div>
-      <div class="title-sub">A Jornada dos Guardiões</div>
-      <div class="title-mascots">
-        <img class="title-mascot" src="${sprite(4, 'front')}" alt="Brasinha" />
-        <img class="title-mascot main" src="${sprite(1, 'front')}" alt="Folhinho, mascote de KiboMon" />
-        <img class="title-mascot" src="${sprite(7, 'front')}" alt="Aguinho" />
+    m.innerHTML = `<div class="title-wrap">
+      <div class="title-hero">
+        <div class="title-logo">KiboMon</div>
+        <div class="title-sub">A Jornada dos Guardiões</div>
+        <div class="title-mascots">
+          <img class="title-mascot" src="${sprite(4, 'front')}" alt="Brasinha" />
+          <img class="title-mascot main" src="${sprite(1, 'front')}" alt="Folhinho, mascote de KiboMon" />
+          <img class="title-mascot" src="${sprite(7, 'front')}" alt="Aguinho" />
+        </div>
       </div>
+      <div class="menu-card title-card">
       <p class="title-text">251 KiboMons, 16 ginásios, duas Ligas e a Equipe Eclipse. Pronto para virar lenda?</p>
+      <div class="menu-items">
+        <button class="menu-item title-cta" id="btn-new">Novo Jogo</button>
+        ${hasSave ? '<button class="menu-item" id="btn-continue">↻ Continuar aventura</button>' : ''}
+        <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (251)</button>
+      </div>
       <div class="title-toggles">
         <button id="tg-guided" class="hud-btn">🧒 Guia: ${state.guided ? 'ON' : 'OFF'}</button>
         <button id="tg-narr" class="hud-btn">🗣️ Voz: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}</button>
       </div>
-      <div class="menu-items">
-        <button class="menu-item title-cta" id="btn-new">▶ Novo Jogo</button>
-        ${hasSave ? '<button class="menu-item" id="btn-continue">↻ Continuar aventura</button>' : ''}
-        <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (251)</button>
-      </div>
       <p class="title-foot">WASD / Setas para andar • Z / Enter confirma • X / Esc cancela • M abre o menu</p>
-      <p class="title-foot">Região de Kibora • Vila Aurora</p>
+      </div>
+      <p class="title-region">Região de Kibora • Vila Aurora</p>
     </div>`;
     (document.getElementById('btn-new') as HTMLButtonElement).onclick = () => { this.hideMenu(); cbs.onNew(); };
     document.getElementById('btn-continue')?.addEventListener('click', () => { this.hideMenu(); cbs.onContinue(); });
@@ -171,7 +220,7 @@ export class UI {
     const firstRender = !this.lastBattleOpts;
     this.lastBattleOpts = opts;
     // arena com a cor do lugar onde a luta começou (versão barata da arena por bioma)
-    const arenaTheme: Record<string, string> = { 'cidade-pedra': 'pedra', 'cidade-cascata': 'agua', 'rota-1': 'agua', 'torre-ecos': 'noite', 'liga': 'noite', 'estrada-vitoria': 'sertao' };
+    const arenaTheme: Record<string, string> = { 'cidade-pedra': 'pedra', 'cidade-cascata': 'agua', 'torre-ecos': 'noite', 'liga': 'noite', 'estrada-vitoria': 'sertao', 'cidade-lendas': 'noite', 'cidade-mente': 'noite', 'cidade-aco': 'pedra', 'rota-13': 'pedra', 'cidade-toxica': 'pedra', 'rota-14': 'neve', 'cidade-neblina': 'neve', 'rota-12': 'praia', 'cidade-capoeira': 'praia', 'rota-10': 'sertao', 'estrada-federal': 'sertao', 'cidade-vulcao': 'sertao', 'rota-7': 'sertao', 'cidade-pantanal': 'agua', 'rota-11': 'agua', 'cidade-cataratas': 'agua' };
     const theme = arenaTheme[opts.mapId] || 'floresta';
     const pd = getKiboMon(opts.player.id); const ed = getKiboMon(opts.enemy.id);
     const enemyPct = Math.max(0, opts.enemy.hp / opts.enemy.maxHp);
@@ -209,7 +258,8 @@ export class UI {
     // parceiro de costas + balão embaixo. Cabe inteira em 100dvh, sem corte:
     // os botões Lutar / Equipe / Itens / Fugir ficam sempre visíveis.
     const cry = firstRender ? (CRY_BY_TYPE[ed.types[0]] || 'Grr!') : '';
-    b.innerHTML = `<div class="battle-card arena-${theme}">
+    const wipe = firstRender ? '<div class="battle-wipe" aria-hidden="true"><i></i><i></i></div>' : '';
+    b.innerHTML = `${wipe}<div class="battle-card arena-${theme} ${firstRender ? 'card-in' : ''}">
       <div class="battle-context">${opts.enemyName}</div>
       <div class="battle-arena ds-arena">
         <div class="ds-cell ds-eb">${balloon(ed, opts.enemy, enemyPct)}</div>

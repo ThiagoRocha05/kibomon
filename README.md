@@ -2,7 +2,7 @@
 
 Aventura 2.5D 100% no navegador, no espírito dos clássicos de Game Boy Advance, mas com universo **100% original**.
 
-Você acorda em **Vila Aurora**, cria seu próprio treinador no **Espelho do Treinador**, ganha seu primeiro parceiro com o **Professor Cedro**, enfrenta seu Rival, coleta as **8 insígnias** viajando por duas regiões, impede a **Equipe Eclipse** de acordar os Guardiões Lendários e disputa a **Liga dos Campeões no Planalto Coroa**. Vencida a Liga, a **Região 2** se abre com mais 8 ginásios, uma segunda liga (a Liga Suprema, no Pico Supremo) e o restante da KiboDex.
+Você acorda em **Vila Aurora**, cria seu próprio treinador no **Espelho do Treinador**, ganha seu primeiro parceiro com o **Professor Cedro**, enfrenta seu Rival, coleta as **8 insígnias** viajando pela região de Kibora, impede a **Equipe Eclipse** de acordar os Guardiões Lendários e disputa a **Liga dos Campeões no Planalto Coroa**. Vencida a Liga, a **Região 2** se abre com mais 8 ginásios, uma segunda liga (a Liga Suprema, no Pico Supremo) e o restante da KiboDex.
 
 São 16 ginásios e 2 ligas, com rotas de grama alta entre as cidades. O avanço é travado por insígnias: a porta sul de cada cidade só abre depois de vencer o ginásio dela, a Estrada da Vitória exige 8 insígnias, a Região 2 exige o Campeão e a Estrada Suprema exige as 16.
 
@@ -57,35 +57,35 @@ No repositório, ative em **Settings → Pages → Build and deployment → GitH
 
 KiboMon é um universo 100% original criado para este projeto. Não utiliza nomes, criaturas, cidades, golpes ou personagens registrados de nenhuma franquia existente. Os termos do jogo são KiboMon, KiboOrbe, KiboDex e Centro Kibo, com nomes inventados para regiões, líderes, golpes e todas as 251 criaturas.
 
-## Região 1: as 8 cidades, do Rio ao Brasil
+## Região 1: as 8 cidades de Kibora
 
-| # | Cidade | Região de referência | Ginásio / Líder |
-|---|--------|----------------------|-----------------|
-| 1 | Cidade Pedrálva | Vila Aurora / Rio (RJ) | Rocha — Rui Pedregulho |
-| 2 | Cidade Cascália | Vila Aurora / Rio (RJ) | Água — Marina Cascata |
-| 3 | Cidade Faiscária | Vila Aurora / Rio (RJ) | Elétrico — Faísca Volt |
-| 4 | Cidade Prismara | Vila Aurora / Rio (RJ) | Planta — Íris Prismara |
-| 5 | Cidade Fumália | São Paulo | Venenoso — Vera Vapor |
-| 6 | Cidade Lumirá | Minas Gerais (MG) | Psíquico — Sábio Onírico do Ouro |
-| 7 | Cidade Brasópolis | Nordeste | Fogo — Brasópolis |
-| 8 | Cidade Terravela | Rio Grande do Sul (RS) | Terra — Gaia do Pampa |
+| # | Cidade | Ginásio / Líder |
+|---|--------|-----------------|
+| 1 | Cidade Pedrálva | Rocha, Rui Pedregulho |
+| 2 | Cidade Cascália | Água, Marina Cascata |
+| 3 | Cidade Faiscária | Elétrico, Faísca Volt |
+| 4 | Cidade Prismara | Planta, Íris Prismara |
+| 5 | Cidade Fumália | Venenoso, Vera Vapor |
+| 6 | Cidade Lumirá | Psíquico, Sábio Onírico |
+| 7 | Cidade Brasópolis | Fogo, Brasa Ardente |
+| 8 | Cidade Terravela | Terra, Gaia Terravela |
 
-O ponto inicial é a **Vila Aurora (RJ)**, com referências estilizadas a Shopping da Vila, Morro Ventania, Bairro Alto, Cidade Cascália, Cidade Prismara e Estação de Vila Aurora. A Liga fica no **Planalto Coroa**.
+A jornada começa na **Vila Aurora**, passa pelo Bosque Musgoso e pela Torre dos Ecos, e termina na Liga dos Campeões, no **Planalto Coroa**. Todos os lugares são inventados.
 
 ## Região 2: 8 cidades e a Liga Suprema
 
 | # | Cidade | Ginásio / Líder |
 |---|--------|-----------------|
-| 9 | Cidade Copaíra (Amazônia, AM) | Inseto, Dona Mata |
-| 10 | Cidade Nimbária (Brasília, DF) | Voador, Aviador Cirrus |
-| 11 | Cidade Alagária (MS) | Normal, Dona Pantaneira |
-| 12 | Cidade Velária (Paraty, RJ) | Fantasma, Mãe Assombra |
-| 13 | Cidade Gingara (Salvador, BA) | Lutador, Mestre Berimbau |
-| 14 | Cidade Ferrâmia (Volta Redonda, RJ) | Metálico, Capitão Forja |
-| 15 | Neblina (Campos do Jordão, SP) | Gelo, Frida Geada |
-| 16 | Cidade Quedália (Foz do Iguaçu, PR) | Dragão, Mestre Iguaçu |
+| 9 | Cidade Copaíra | Inseto, Dona Mata |
+| 10 | Cidade Nimbária | Voador, Aviador Cirrus |
+| 11 | Cidade Alagária | Normal, Dona Alagária |
+| 12 | Cidade Velária | Fantasma, Mãe Assombra |
+| 13 | Cidade Gingara | Lutador, Mestre Berimbau |
+| 14 | Cidade Ferrâmia | Metálico, Capitão Forja |
+| 15 | Cidade Neblinara | Gelo, Frida Geada |
+| 16 | Cidade Quedália | Dragão, Mestre Quedal |
 
-Depois dos 16 ginásios vem a Elite dos 4 da Liga Suprema e a Campeã Dandara.
+A Liga Suprema fica no **Pico Supremo**. Depois dos 16 ginásios vem a Elite dos 4 da Liga Suprema e a Campeã Dandara.
 
 ## Limitações conhecidas
 

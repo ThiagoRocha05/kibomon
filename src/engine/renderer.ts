@@ -3,12 +3,17 @@
 // método do Luzaria: o chão é pintado uma vez por mapa (pixelworld.ts), os
 // objetos são sprites prontos e o desenho por profundidade usa a base (pés)
 // de cada coisa. Nada de meio pixel, então tudo fica nítido em qualquer tela.
-import { sprite, makeTrainerSprite, makePlayerSprite } from './sprites';
+//
+// v8: estilo de mundo por mapa (piso, árvores, decoração e clima), grama alta
+// que balança com o vento e quando o jogador passa, flores animadas, espuma
+// nas margens, sombras de nuvem ou neblina e floresta fechada fora do mapa.
+import { sprite, worldSprite, makeTrainerSprite, makePlayerSprite } from './sprites';
 import type { Appearance } from '../data/customization';
 import { biomeFor, hash2, type Biome } from './palette';
 import {
-  TS, bakeGround, buildingSprite, bedSprite, drawShadow, fenceSprite, pcSprite, signSprite,
-  towerSprite, treeSprite, wallSprite, type Layer,
+  TS, bakeGround, boulderSprite, buildingSprite, bedSprite, canopyPattern, cloudLayer, decorSprite, drawShadow,
+  flowerSprite, foamSprite, grassBiome, grassSprite, hedgeSprite, pcSprite, plantSprite, signSprite, styleFor, styledBiome,
+  towerSprite, treeSprite, wallSprite, type DecorKind, type Layer, type WorldStyle,
 } from './pixelworld';
 
 export interface MapDef { id: string; name: string; w: number; h: number; rows: string[]; ground: number; waterColor?: number; }
@@ -25,15 +30,17 @@ function clamp(v: number, a: number, b: number): number { return Math.max(a, Mat
 interface NpcDraw { x: number; y: number; url: string; }
 interface Particle { x: number; y: number; vx: number; vy: number; size: number; phase: number; }
 interface Drawable { sortY: number; draw: () => void; }
+interface Decor { x: number; y: number; kind: DecorKind; }
+type HedgeMode = 'bush' | 'bed' | 'fence';
 
 export class WorldRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private map: MapDef | null = null;
   private biome: Biome = biomeFor('vila-aurora');
+  private gBiome: Biome = biomeFor('vila-aurora');
+  private style: WorldStyle = styleFor('vila-aurora');
   private seed = 5;
-  /** Tile em pixels internos (sempre 16). */
-  private tile = TS;
   /** Tamanho da tela em pixels internos. */
   private vw = 0;
   private vh = 0;
@@ -54,6 +61,16 @@ export class WorldRenderer {
   private backdropMode = false;
   private backdropT = 0;
   private particles: Particle[] = [];
+  private decor: Decor[] = [];
+  private hedge = new Map<number, { mode: HedgeMode; l: boolean; r: boolean }>();
+  private rustle = new Map<number, number>();
+  private lastTileKey = -1; private lastFollowKey = -1;
+  private voidPattern: CanvasPattern | null = null;
+  private voidColor = '#1a1424';
+  private cloudPattern: CanvasPattern | null = null;
+  private fogPattern: CanvasPattern | null = null;
+  private static cloudCanvas: Layer | null = null;
+  private static fogCanvas: Layer | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -73,23 +90,125 @@ export class WorldRenderer {
     this.canvas.width = this.vw; this.canvas.height = this.vh;
     this.ctx = this.canvas.getContext('2d')!;
     this.ctx.imageSmoothingEnabled = false;
+    // padrões ficam presos ao contexto: recria depois de redimensionar
+    this.buildPatterns();
+  }
+
+  private buildPatterns() {
+    if (!this.map) return;
+    const ctx = this.ctx;
+    const indoor = this.map.id === 'quarto';
+    this.voidPattern = indoor ? null : ctx.createPattern(canopyPattern(this.biome, this.style.tree), 'repeat');
+    this.cloudPattern = null; this.fogPattern = null;
+    if (!indoor && this.style.clouds) {
+      WorldRenderer.cloudCanvas ||= cloudLayer('rgba(18,22,64,0.13)', 0.3);
+      this.cloudPattern = ctx.createPattern(WorldRenderer.cloudCanvas, 'repeat');
+    }
+    if (!indoor && this.style.fog) {
+      WorldRenderer.fogCanvas ||= cloudLayer('rgba(255,255,255,0.22)', 0.38);
+      this.fogPattern = ctx.createPattern(WorldRenderer.fogCanvas, 'repeat');
+    }
   }
 
   loadMap(map: MapDef, playerId: number | null, followerId: number | null, npcs: { x: number; y: number; color: string; label: string }[], appearance?: Appearance | null) {
     this.backdropMode = false;
     this.map = map;
-    this.biome = biomeFor(map.id);
+    this.style = styleFor(map.id);
+    this.biome = styledBiome(biomeFor(map.id), this.style);
+    this.gBiome = grassBiome(this.biome, this.style);
     this.seed = map.id.length * 13 + 5;
     this.arrow.visible = false;
-    this.ground = bakeGround(map, this.biome, this.seed);
+    this.ground = bakeGround(map, this.biome, this.seed, this.style);
+    this.voidColor = map.id === 'quarto' ? '#1a1424' : this.biome.treeDark;
     this.playerUrl = appearance
       ? makePlayerSprite(appearance)
       : playerId !== null ? sprite(playerId, 'front') : null;
-    this.followerUrl = followerId !== null ? sprite(followerId, 'front') : null;
+    this.followerUrl = followerId !== null ? worldSprite(followerId) : null;
     this.npcs = npcs.map((n) => ({ x: n.x, y: n.y, url: makeTrainerSprite(n.color) }));
+    this.rustle.clear(); this.lastTileKey = -1; this.lastFollowKey = -1;
+    this.planHedges();
+    this.planDecor(npcs);
+    this.buildPatterns();
     this.spawnParticles();
     this.camTX = map.w / 2; this.camTY = map.h / 2;
     this.camInit = true;
+  }
+
+  private at(x: number, y: number): string { return this.map?.rows[y]?.[x] || '.'; }
+
+  /** Cerca 'f': fileira longa vira cerca; curta, canteiro; isolada, arbusto florido. */
+  private planHedges() {
+    this.hedge.clear();
+    const map = this.map!;
+    for (let y = 0; y < map.h; y++) {
+      let x = 0;
+      while (x < map.w) {
+        if (this.at(x, y) !== 'f') { x++; continue; }
+        let e = x; while (this.at(e + 1, y) === 'f') e++;
+        const run = e - x + 1;
+        for (let k = x; k <= e; k++) {
+          const vert = this.at(k, y - 1) === 'f' || this.at(k, y + 1) === 'f';
+          const mode: HedgeMode = run >= 4 ? 'fence' : run >= 2 || vert ? 'bed' : 'bush';
+          this.hedge.set(y * map.w + k, { mode, l: k > x, r: k < e });
+        }
+        x = e + 1;
+      }
+    }
+  }
+
+  /** Diz se há decoração (poste, vaso, caixote...) no tile; o jogo usa isso como colisão. */
+  hasDecor(x: number, y: number): boolean { return this.decor.some((d) => d.x === x && d.y === y); }
+  /** Decoração das cidades: caixa de correio ao lado das casas, postes junto ao piso, caixotes nos cantos. */
+  private planDecor(npcs: { x: number; y: number }[]) {
+    this.decor = [];
+    const map = this.map!, st = this.style;
+    if (!st.city || !st.decor.length || map.id === 'quarto') return;
+    // o NPC e os quatro tiles em volta ficam livres (é de onde o jogador conversa)
+    const busy = new Set<number>();
+    npcs.forEach((n) => { for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) busy.add((n.y + dy) * map.w + n.x + dx); });
+    const isPath = (c: string) => c === 'p' || c === 's' || c === 'D' || c === 'B';
+    const isBld = (c: string) => c === 'H' || c === 'L' || c === 'C' || c === 'G';
+    const free = (x: number, y: number) => {
+      if (x < 1 || y < 1 || x >= map.w - 1 || y >= map.h - 1) return false;
+      if (this.at(x, y) !== '.' || busy.has(y * map.w + x)) return false;
+      if (this.at(x, y - 1) === 'D' || this.at(x, y + 1) === 'D' || this.at(x - 1, y) === 'D' || this.at(x + 1, y) === 'D') return false;
+      if (y <= 1 || y >= map.h - 2) return false;
+      // nunca na frente de uma porta (tile abaixo de prédio) nem colado em outra decoração
+      if (isBld(this.at(x, y - 1)) || isBld(this.at(x, y - 2))) return false;
+      if (this.at(x, y - 1) === 'f' || this.at(x, y + 1) === 'f') return false;
+      // nada no corredor entre pontes nem colado na água
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = this.at(x + dx, y + dy); if (c === 'B' || c === 'w') return false; }
+      if (isPath(this.at(x, y - 1)) && isPath(this.at(x, y + 1))) return false;
+      return !this.decor.some((d) => Math.abs(d.x - x) + Math.abs(d.y - y) < 3);
+    };
+    const add = (x: number, y: number, kind: DecorKind) => { if (free(x, y)) { this.decor.push({ x, y, kind }); busy.add(y * map.w + x); } };
+    const has = (k: DecorKind) => st.decor.includes(k);
+    // ao lado esquerdo de cada prédio
+    for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) {
+      const c = this.at(x, y); if (!isBld(c)) continue;
+      const kind: DecorKind = c === 'H' && has('mailbox') ? 'mailbox' : has('pot') ? 'pot' : st.decor[0];
+      add(x - 1, y, kind);
+    }
+    // postes ao longo do piso
+    const light: DecorKind | null = has('lamp') ? 'lamp' : has('lantern') ? 'lantern' : null;
+    if (light) {
+      let n = 0;
+      for (let y = 2; y < map.h - 2 && n < 5; y++) for (let x = 1; x < map.w - 1 && n < 5; x++) {
+        if (this.at(x, y) !== '.') continue;
+        const besidePath = isPath(this.at(x - 1, y)) || isPath(this.at(x + 1, y)) || isPath(this.at(x, y + 1));
+        if (besidePath && hash2(x, y, this.seed + 3) < 0.2) { const before = this.decor.length; add(x, y, light); if (this.decor.length > before) n++; }
+      }
+    }
+    // objetos de canto (caixote, barril, boia, boneco de neve) junto às bordas
+    const props = st.decor.filter((k) => k === 'crate' || k === 'barrel' || k === 'buoy' || k === 'snowman' || (k === 'pot' && !light));
+    if (props.length) {
+      let n = 0;
+      for (let y = 2; y < map.h - 2 && n < 4; y++) for (let x = 1; x < map.w - 1 && n < 4; x++) {
+        const edge = x <= 2 || x >= map.w - 3 || this.at(x, y + 1) === '#' || this.at(x, y - 1) === '#';
+        if (!edge || hash2(x, y, this.seed + 9) > 0.16) continue;
+        const before = this.decor.length; add(x, y, props[Math.floor(hash2(x, y, 4) * props.length) % props.length]); if (this.decor.length > before) n++;
+      }
+    }
   }
 
   private spawnParticles() {
@@ -121,6 +240,11 @@ export class WorldRenderer {
     if (fy !== undefined) this.fy = fy;
     this.bob = bob;
     if (!this.map) return;
+    // grama alta balança quando alguém entra no tile
+    const k = Math.round(py) * this.map.w + Math.round(px);
+    if (k !== this.lastTileKey) { this.lastTileKey = k; if (this.at(Math.round(px), Math.round(py)) === 'g') this.rustle.set(k, this.clock); }
+    const fk = Math.round(this.fy) * this.map.w + Math.round(this.fx);
+    if (fk !== this.lastFollowKey) { this.lastFollowKey = fk; if (this.at(Math.round(this.fx), Math.round(this.fy)) === 'g') this.rustle.set(fk, this.clock); }
     const a = 1 - Math.exp(-dt * 7);
     const tx = px + 0.5, ty = py + 0.5;
     if (!this.camInit) { this.camTX = tx; this.camTY = ty; this.camInit = true; }
@@ -155,6 +279,18 @@ export class WorldRenderer {
     this.ctx.drawImage(img, cx - size / 2, feetY - size - Math.round(bobPx) + 1, size, size);
   }
 
+  /** Inclinação da grama: vento suave e, por meio segundo, sacudida de quem passou. */
+  private grassLean(x: number, y: number): number {
+    const r = this.rustle.get(y * this.map!.w + x);
+    if (r !== undefined) {
+      const t = this.clock - r;
+      if (t < 0.5) return Math.floor(t * 14) % 2 ? -1 : 1;
+      this.rustle.delete(y * this.map!.w + x);
+    }
+    const wind = Math.sin(this.clock * 1.7 - x * 0.55 - y * 0.25);
+    return wind > 0.8 ? 1 : 0;
+  }
+
   render() {
     const now = performance.now();
     const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0.016;
@@ -165,10 +301,8 @@ export class WorldRenderer {
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = this.biome.ground[0];
-    ctx.fillRect(0, 0, this.vw, this.vh);
     const map = this.map;
-    if (!map || !this.ground) return;
+    if (!map || !this.ground) { ctx.fillStyle = '#14101c'; ctx.fillRect(0, 0, this.vw, this.vh); return; }
     if (this.backdropMode) {
       this.camTX = map.w / 2 + Math.sin(this.backdropT * 0.1) * 1.6;
       this.camTY = map.h / 2 + Math.cos(this.backdropT * 0.07) * 1.0;
@@ -179,47 +313,79 @@ export class WorldRenderer {
     const x0 = Math.max(0, Math.floor(ox / TS) - 1), x1 = Math.min(map.w - 1, Math.ceil((ox + this.vw) / TS));
     const y0 = Math.max(0, Math.floor(oy / TS) - 1), y1 = Math.min(map.h - 1, Math.ceil((oy + this.vh) / TS));
 
+    // 0) fora do mapa: floresta fechada (ou escuro, dentro de casa), presa ao mundo
+    const outside = ox < 0 || oy < 0 || ox + this.vw > map.w * TS || oy + this.vh > map.h * TS;
+    if (outside) {
+      if (this.voidPattern) {
+        ctx.save(); ctx.translate(-ox, -oy); ctx.fillStyle = this.voidPattern; ctx.fillRect(ox, oy, this.vw, this.vh); ctx.restore();
+      } else { ctx.fillStyle = this.voidColor; ctx.fillRect(0, 0, this.vw, this.vh); }
+    }
+
     // 1) chão já pintado (um único carimbo)
     ctx.drawImage(this.ground, -ox, -oy);
     const indoor = map.id === 'quarto';
-    const b = this.biome;
+    const b = this.biome, st = this.style;
     const at = (x: number, y: number) => (map.rows[y]?.[x] || '.');
+    const foamFrame = Math.floor(this.clock * 4) & 3;
+    const isWater = (c: string) => c === 'w' || c === 'B';
 
-    // 2) brilho animado da água e muros (muros ficam atrás de tudo)
+    // 2) camada do chão animada: água, grama alta, flores e muros da borda
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const ch = at(x, y);
+      const sx = x * TS - ox, sy = y * TS - oy;
       if (ch === 'w') {
+        const mask = (isWater(at(x, y - 1)) ? 0 : 1) | (isWater(at(x, y + 1)) ? 0 : 2) | (isWater(at(x - 1, y)) ? 0 : 4) | (isWater(at(x + 1, y)) ? 0 : 8);
+        if (mask) ctx.drawImage(foamSprite(b, mask, foamFrame), sx, sy);
         const h = hash2(x, y, 3);
         const wob = Math.sin(this.clock * 1.6 + h * 9);
         if (wob > 0.35) {
-          const sx = x * TS - ox + 2 + Math.floor(h * 8), sy = y * TS - oy + 3 + Math.floor(hash2(x, y, 4) * 9);
-          ctx.fillStyle = b.water[3]; ctx.fillRect(sx, sy, 3, 1);
-          ctx.fillStyle = b.water[2]; ctx.fillRect(sx - 1, sy + 1, 5, 1);
+          const wx = sx + 3 + Math.floor(h * 7), wy = sy + 4 + Math.floor(hash2(x, y, 4) * 8);
+          ctx.fillStyle = b.water[3]; ctx.fillRect(wx, wy, 3, 1);
+          ctx.fillStyle = b.water[2]; ctx.fillRect(wx - 1, wy + 1, 5, 1);
         }
+      } else if (ch === 'g') {
+        ctx.drawImage(grassSprite(this.gBiome, this.grassLean(x, y)), sx, sy - 4);
+      } else if (ch === 'F' && !indoor) {
+        const frame = Math.sin(this.clock * 2.2 + x * 1.3 + y * 0.7) > 0.4 ? 1 : 0;
+        ctx.drawImage(flowerSprite(b, Math.floor(hash2(x, y, 12) * 4), frame), sx, sy);
       } else if (ch === '#') {
-        this.blit(wallSprite(b, x, y, indoor, at(x, y - 1) === '#'), x * TS - ox, y * TS - oy);
+        const border = x === 0 || y === 0 || x === map.w - 1 || y === map.h - 1;
+        if (border || indoor) this.blit(wallSprite(b, x, y, indoor, at(x, y - 1) === '#'), sx, sy);
       }
     }
 
     // 3) objetos e personagens ordenados pela base (pés)
     const items: Drawable[] = [];
-    for (let y = Math.max(0, y0 - 3); y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const bottomOf = (l: Layer, sx: number, sy: number, dx = 0) => () => this.blit(l, sx + 8 - Math.floor(l.width / 2) + dx, sy + TS - (l.height - 1));
+    for (let y = Math.max(0, y0 - 3); y <= Math.min(map.h - 1, y1 + 1); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(map.w - 1, x1 + 1); x++) {
       const ch = at(x, y) as Tile;
       const sx = x * TS - ox, sy = y * TS - oy;
       const base = (y + 1) * TS;
       if (ch === 'T') {
         const v = hash2(x, y, 31); const variant = v < 0.28 ? 0 : v < 0.7 ? 1 : 2;
-        const spr = treeSprite(b, variant);
-        items.push({ sortY: base, draw: () => this.blit(spr, sx + 8 - 13, sy + TS - 31) });
+        items.push({ sortY: base, draw: bottomOf(treeSprite(b, variant, st.tree), sx, sy) });
       } else if (ch === 'H' && indoor) {
         items.push({ sortY: base, draw: () => this.blit(bedSprite(), sx - 1, sy - 2) });
       } else if (ch === 'H' || ch === 'L' || ch === 'C' || ch === 'G') {
-        const spr = buildingSprite(ch);
+        const spr = buildingSprite(ch, st.roof, st.wall, st.tree === 'snowpine');
         items.push({ sortY: base, draw: () => this.blit(spr, sx + 8 - 19, sy + TS - 41) });
-      } else if (ch === 'f') items.push({ sortY: base, draw: () => this.blit(fenceSprite(), sx, sy) });
+      } else if (ch === 'f') {
+        const hd = this.hedge.get(y * map.w + x) || { mode: 'bush' as HedgeMode, l: false, r: false };
+        const spr = hedgeSprite(b, hd.mode, hd.l, hd.r, Math.floor(hash2(x, y, 17) * 6), st);
+        items.push({ sortY: base, draw: () => this.blit(spr, sx - 1, sy + TS - (spr.height - 1)) });
+      } else if (ch === '#' && !indoor && !(x === 0 || y === 0 || x === map.w - 1 || y === map.h - 1)) {
+        const spr = boulderSprite(b, Math.floor(hash2(x, y, 23) * 4));
+        items.push({ sortY: base, draw: () => this.blit(spr, sx - 1, sy + TS - (spr.height - 1)) });
+      } else if (ch === 'F' && indoor) items.push({ sortY: base, draw: bottomOf(plantSprite(), sx, sy) });
       else if (ch === 'S') items.push({ sortY: base, draw: () => this.blit(signSprite(), sx - 1, sy - 1) });
       else if (ch === 'P') items.push({ sortY: base, draw: () => this.blit(pcSprite(), sx - 1, sy - 2) });
       else if (ch === 'E') items.push({ sortY: base, draw: () => this.blit(towerSprite(), sx + 8 - 13, sy + TS - 51) });
+    }
+    for (const d of this.decor) {
+      if (d.x < x0 - 1 || d.x > x1 + 1 || d.y < y0 - 2 || d.y > y1 + 2) continue;
+      const spr = decorSprite(d.kind, b);
+      const dx = d.kind === 'mailbox' || d.kind === 'pot' ? 3 : 0;
+      items.push({ sortY: (d.y + 1) * TS - 1, draw: bottomOf(spr, d.x * TS - ox, d.y * TS - oy, dx) });
     }
     const bobPx = this.bob * TS;
     if (this.followerUrl) items.push({ sortY: (this.fy + 1) * TS, draw: () => this.drawSpriteAt(this.followerUrl!, this.fx, this.fy, 12, bobPx * 0.8, ox, oy) });
@@ -228,7 +394,30 @@ export class WorldRenderer {
     items.sort((a, c) => a.sortY - c.sortY);
     for (const it of items) it.draw();
 
-    // 4) seta do Modo Guiado: seta pixelada flutuante sobre o tile alvo
+    // 3b) grama alta na frente dos pés de quem está dentro dela (como nos jogos de DS)
+    const front = (tx: number, ty: number) => {
+      const gx = Math.round(tx), gy = Math.round(ty);
+      if (at(gx, gy) !== 'g') return;
+      ctx.drawImage(grassSprite(this.gBiome, this.grassLean(gx, gy), 'front'), gx * TS - ox, gy * TS - oy - 4);
+    };
+    if (this.playerUrl && !this.backdropMode) front(this.px, this.py);
+    if (this.followerUrl && !this.backdropMode) front(this.fx, this.fy);
+
+    // 4) clima: sombras de nuvem e neblina passando devagar, presas ao mundo
+    if (this.cloudPattern) {
+      ctx.save();
+      ctx.translate(Math.round(-ox + this.clock * 5) % 256, Math.round(-oy + this.clock * 2) % 256);
+      ctx.fillStyle = this.cloudPattern; ctx.fillRect(-256, -256, this.vw + 512, this.vh + 512);
+      ctx.restore();
+    }
+    if (this.fogPattern) {
+      ctx.save();
+      ctx.translate(Math.round(-ox * 0.8 - this.clock * 7) % 256, Math.round(-oy * 0.8 + this.clock * 1.5) % 256);
+      ctx.fillStyle = this.fogPattern; ctx.fillRect(-256, -256, this.vw + 512, this.vh + 512);
+      ctx.restore();
+    }
+
+    // 5) seta do Modo Guiado: seta pixelada flutuante sobre o tile alvo
     if (this.arrow.visible) {
       const cx = Math.round((this.arrow.x + 0.5) * TS - ox);
       const tipY = Math.round((this.arrow.y + 0.5) * TS - oy - 6 + Math.sin(this.clock * 4) * 1.5);
@@ -236,14 +425,14 @@ export class WorldRenderer {
       const rows = [[0, 1], [-1, 3], [-2, 5], [-3, 7], [-1, 3], [-1, 3], [-1, 3]];
       rows.forEach(([off, w], k) => {
         const y = tipY - (rows.length - 1 - k) - 1;
-        ctx.fillStyle = D; ctx.fillRect(cx + off - 1 - (w === 1 ? 0 : 0), y, w + 2, 1);
+        ctx.fillStyle = D; ctx.fillRect(cx + off - 1, y, w + 2, 1);
       });
       rows.forEach(([off, w], k) => {
         const y = tipY - (rows.length - 1 - k) - 1;
         ctx.fillStyle = A; ctx.fillRect(cx + off, y, w, 1);
       });
     }
-    // 5) partículas do bioma
+    // 6) partículas do bioma
     this.drawParticles(ox, oy, dt);
   }
 

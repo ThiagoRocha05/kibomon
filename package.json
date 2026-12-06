@@ -13,5 +13,8 @@
     "validate": "esbuild scripts/validate-world.ts --bundle --platform=node --format=esm --outfile=.validate.mjs --log-level=error && node .validate.mjs"
   },
   "type": "module",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "dependencies": {
+    "@fontsource/pixelify-sans": "^5.3.1"
+  }
 }

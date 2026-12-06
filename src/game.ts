@@ -183,6 +183,7 @@ export class Game {
     const ch = this.tileAt(tx, ty);
     if (!isWalkable(ch)) return; // parede: fica parado, virado para o lado
     if (this.npcs.some(n => n.x === tx && n.y === ty)) return; // NPC: não atravessa ninguém
+    if (this.renderer.hasDecor(tx, ty)) return; // poste, vaso e caixote são sólidos
     // trava por insígnia: a porta sul de cada cidade só abre com a insígnia dela
     if (ch === 'D' && d === 'down') { const g = this.gateMessage(); if (g) { ui.showDialog([g], 'Guarda'); return; } }
     // Professor bloqueia a saída antes do inicial
