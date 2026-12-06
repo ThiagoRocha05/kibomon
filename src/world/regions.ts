@@ -144,16 +144,16 @@ function buildRoute(id: string, density: number, lake: boolean, trees: number): 
 
 const LEAGUE_ROWS = [
   '########D#######',
-  '#T...F..pp.....#',
+  '#T..F...pp..F.T#',
   '#.......pp.....#',
-  '#..F....pp..G..#',
-  '#.......pp..p..#',
-  '#.......ppppp..#',
-  '#.......pp.....#',
-  '#..F....pp.....#',
-  '#.......pp..F..#',
-  '#.......pp.S...#',
-  '#T...F..pp...FT#',
+  '#.ww.F..pp..G..#',
+  '#.ww....pp..p..#',
+  '#....f..ppppp.F#',
+  '#.F..f..pp.....#',
+  '#T......pp..T..#',
+  '#..F....pp..F..#',
+  '#.ff....pp.S.F.#',
+  '#T..F...pp...FT#',
   '########D#######',
 ];
 

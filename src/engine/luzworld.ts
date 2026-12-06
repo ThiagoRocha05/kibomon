@@ -33,7 +33,7 @@ function luzBiome(mapId: string, b: Biome, st: WorldStyle): { key: string; B?: R
     key: 'vale', det: st.tree === 'snowpine' ? 'ice' : st.tree === 'palm' ? 'shell' : 'clover',
     B: {
       ...base,
-      g: b.ground, p: path || b.path, cliff: b.cliff, water: b.water, sky: b.sky,
+      g: softGround(b.ground), p: softPath(path || b.path), cliff: b.cliff, water: b.water, sky: b.sky,
       acc: [fl[0] || '#f2d14a', fl[1] || '#e86a8a', '#ffffff', fl[2] || '#9a7ae8'],
       leaf: leafRamp(b.tree, b.treeDark), tree, amb: st.tree === 'snowpine' ? 'snow' : (AMB[b.particle] ?? 'petal'),
     },
@@ -44,6 +44,22 @@ function mixHex(a: string, b: string, k: number): string {
   const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
   return '#' + [0, 1, 2].map(i => Math.round(p(a, i) * (1 - k) + p(b, i) * k).toString(16).padStart(2, '0')).join('');
 }
+/** Suaviza uma cor para o olho das crianças: sem saturação gritante e sem claro ofuscante. */
+function soft(hex: string, maxS: number, minL: number, maxL: number): string {
+  const m = hex.match(/\w\w/g); if (!m) return hex;
+  let [r, g, b] = m.slice(0, 3).map(v => parseInt(v, 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let l = (mx + mn) / 2, sat = 0, h = 0; const d = mx - mn;
+  if (d) { sat = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
+  // chão azul/roxo ou vermelho cansa a vista: esses tons ficam ainda mais suaves
+  const cool = h > 195 && h < 300, hot = h < 18 || h > 340;
+  sat = Math.min(sat, maxS * (cool ? 0.55 : hot ? 0.75 : 1)); l = Math.max(minL, Math.min(maxL, l));
+  const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m0 = l - c / 2;
+  [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r, g, b].map(v => Math.round((v + m0) * 255).toString(16).padStart(2, '0')).join('');
+}
+/** Rampa de chão confortável: tons escuros contidos e o claro sem estourar. */
+const softGround = (g: string[]) => [soft(g[0], 0.4, 0.18, 0.38), soft(g[1], 0.38, 0.3, 0.52), soft(g[2], 0.36, 0.38, 0.62), soft(g[3], 0.34, 0.48, 0.76)];
+const softPath = (p: string[]) => [soft(p[0], 0.34, 0.2, 0.42), soft(p[1], 0.34, 0.32, 0.54), soft(p[2], 0.32, 0.42, 0.64), soft(p[3], 0.3, 0.52, 0.78)];
 const leafRamp = (t: string, d: string) => [mixHex(d, '#000000', 0.15), t, mixHex(t, '#ffffff', 0.25), mixHex(t, '#fff7b0', 0.5)];
 
 const ROOF: Record<string, number> = { L: 205, C: 2, G: 42 };
