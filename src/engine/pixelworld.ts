@@ -156,7 +156,7 @@ export function bakeGround(map: BakeMap, b: Biome, seed: number, st: WorldStyle 
   const indoor = map.id === 'quarto';
   if (indoor) { bakeIndoorFloor(x, map, b); return c; }
 
-  const gLight = mixHex(b.ground[1], b.ground[2], 0.55), gDark = mixHex(b.ground[1], b.ground[0], 0.5);
+  const gLight = mixHex(b.ground[1], b.ground[2], 0.3), gDark = mixHex(b.ground[1], b.ground[0], 0.12), gDeep = mixHex(b.ground[1], b.ground[0], 0.32);
   for (let ty = 0; ty < map.h; ty++) for (let tx = 0; tx < map.w; tx++) {
     const ch = at(tx, ty);
     const X = tx * TS, Y = ty * TS;
@@ -165,11 +165,10 @@ export function bakeGround(map: BakeMap, b: Biome, seed: number, st: WorldStyle 
     // grama base: duas escalas de ruído, dithering Bayer entre tons vizinhos
     for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
       const gx = X + i, gy = Y + j;
-      const n = vnoise(gx, gy, 30, seed + 11) * 0.34 + vnoise(gx, gy, 11, seed) * 0.4 + vnoise(gx, gy, 4, seed + 3) * 0.26;
+      const n = vnoise(gx, gy, 44, seed + 40) * 0.72 + vnoise(gx, gy, 11, seed + 41) * 0.28 + (bayer(gx, gy) - 0.5) * 0.07;
       const t = bayer(gx, gy);
-      let col = b.ground[1];
-      if (n > 0.57 + (t - 0.5) * 0.14) col = gLight;
-      else if (n < 0.4 + (t - 0.5) * 0.14) col = gDark;
+      void t;
+      const col = n < 0.3 ? gDeep : n < 0.4 ? gDark : n > 0.68 ? gLight : b.ground[1];
       R(x, col, gx, gy);
     }
     if (ch === 'g') { bakeTallGrassBase(x, tx, ty, grassBiome(b, st)); continue; }
@@ -188,12 +187,12 @@ export function bakeGround(map: BakeMap, b: Biome, seed: number, st: WorldStyle 
     // detalhes soltos: tufo, pedrinha, florzinha (as flores de F são animadas no renderer)
     const h1 = hash2(tx, ty, 5);
     const ox = 2 + Math.floor(hash2(tx, ty, 6) * 11), oy = 4 + Math.floor(hash2(tx, ty, 7) * 9);
-    if (h1 < 0.34) {
+    if (h1 < 0.17) {
       R(x, b.ground[0], X + ox, Y + oy, 1, 2); R(x, b.ground[3], X + ox - 1, Y + oy - 1, 1, 2);
       R(x, b.ground[0], X + ox + 2, Y + oy + 1, 1, 2); R(x, b.ground[3], X + ox + 1, Y + oy, 1, 2);
-    } else if (h1 < 0.4) {
+    } else if (h1 < 0.2) {
       R(x, b.cliff[3], X + ox, Y + oy + 1, 3, 1); R(x, b.cliff[2], X + ox, Y + oy, 3, 1); R(x, lite(b.cliff[2], 0.4), X + ox, Y + oy, 1, 1);
-    } else if (h1 < 0.46 && ch !== 'F') {
+    } else if (h1 < 0.255 && ch !== 'F') {
       const f = b.flower[Math.floor(hash2(tx, ty, 9) * b.flower.length) % b.flower.length];
       R(x, b.ground[0], X + ox, Y + oy + 2, 1, 2);
       R(x, dark(f, 0.25), X + ox - 1, Y + oy, 3, 3); R(x, f, X + ox - 1, Y + oy, 2, 2); R(x, '#fff7c0', X + ox, Y + oy + 1, 1, 1);

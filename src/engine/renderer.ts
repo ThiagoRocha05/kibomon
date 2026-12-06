@@ -366,7 +366,15 @@ export class WorldRenderer {
         ctx.drawImage(flowerSprite(b, Math.floor(hash2(x, y, 12) * 4), frame), sx, sy);
       } else if (ch === '#') {
         const border = x === 0 || y === 0 || x === map.w - 1 || y === map.h - 1;
-        if (border || indoor) this.blit(wallSprite(b, x, y, indoor, at(x, y - 1) === '#'), sx, sy);
+        if (border && !indoor && this.voidPattern) {
+          // borda de floresta fechada, igual ao Luzaria: a copa continua por fora do mapa
+          ctx.save(); ctx.translate(-ox, -oy); ctx.fillStyle = this.voidPattern; ctx.fillRect(x * TS, y * TS, TS, TS); ctx.restore();
+          // sombra suave da copa sobre o chão do lado de dentro
+          const inX = x === 0 ? 1 : x === map.w - 1 ? -1 : 0, inY = y === 0 ? 1 : y === map.h - 1 ? -1 : 0;
+          ctx.fillStyle = 'rgba(8,24,16,0.28)';
+          if (inX) ctx.fillRect(inX > 0 ? sx + TS : sx - 3, sy, 3, TS);
+          if (inY) ctx.fillRect(sx, inY > 0 ? sy + TS : sy - 3, TS, 3);
+        } else if (border || indoor) this.blit(wallSprite(b, x, y, indoor, at(x, y - 1) === '#'), sx, sy);
       }
     }
 
