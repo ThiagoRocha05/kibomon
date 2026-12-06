@@ -42,6 +42,8 @@ export class Game {
     for (const mv of movesFor(this.state.party[0])) this.battlePP[mv] = maxPP(mv);
   }
   private battle: { enemy: PartyMon; enemyTeam: PartyMon[]; enemyIdx: number; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string } | null = null;
+  /** Aviso de parceiro fraco: só uma vez por batalha. */
+  private battleWeakWarned = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WorldRenderer(canvas);
@@ -341,10 +343,11 @@ export class Game {
   private startBattle(b: { enemy: PartyMon; enemyTeam?: PartyMon[]; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string }) {
     if (!this.state.party[0]) return;
     this.inBattle = true; this.battleLocked = false;
+    this.battleWeakWarned = false;
     this.initBattlePP();
     const team = b.enemyTeam && b.enemyTeam.length ? b.enemyTeam : [b.enemy];
     this.battle = { ...b, enemy: team[0], enemyTeam: team, enemyIdx: 0, log: b.log };
-    audio.playTrack('battle'); this.narrate(b.log);
+    audio.playTrack('battle');
     this.renderBattle();
   }
   private renderBattle() {
@@ -397,10 +400,13 @@ export class Game {
   private doPlayerAttackNow(moveName: string): boolean {
     if (!this.battle) return true;
     const player = this.state.party[0]; const enemy = this.battle.enemy;
-    const { dmg, eff } = calcDamage(player, enemy, moveName);
+    const { dmg, eff, crit } = calcDamage(player, enemy, moveName);
     enemy.hp = Math.max(0, enemy.hp - dmg); audio.hit();
     ui.showDamage('enemy', `-${dmg}`, eff >= 2 ? 'super' : eff < 1 ? 'weak' : '');
     const msg = `${getKiboMon(player.id).name} usou ${moveName}! Causou ${dmg} de dano. ${eff >= 2 ? 'É super eficaz!' : eff === 0 ? 'Não afetou...' : eff < 1 ? 'Não é muito eficaz...' : ''}`;
+    // Voz na batalha: só crítico e super eficaz. O log mostra todos os golpes.
+    if (crit) narration.speakBattle('Acerto crítico!', 'critical');
+    else if (eff >= 2) narration.speakBattle('É super eficaz!', 'critical');
     if (enemy.hp <= 0) {
       this.battleLocked = true; // trava os botões até o próximo KiboMon entrar
       this.setLog(msg + ' O rival desmaiou!');
@@ -427,7 +433,12 @@ export class Game {
         window.setTimeout(() => this.onPlayerFainted(), 900);
         return;
       }
-      if (this.state.guided && this.state.narrationOn) narration.speak(msg);
+      // Voz na batalha: só crítico, super eficaz e parceiro fraco (uma vez por batalha).
+      if (!this.battleWeakWarned && player.hp <= player.maxHp * 0.35) {
+        this.battleWeakWarned = true;
+        narration.speakBattle('Seu parceiro está fraco!', 'critical');
+      } else if (r.crit) narration.speakBattle('Acerto crítico!', 'critical');
+      else if (r.eff >= 2) narration.speakBattle('É super eficaz!', 'critical');
       this.setLog(msg);
       after?.();
     });
@@ -441,7 +452,7 @@ export class Game {
       b.enemyIdx += 1; b.enemy = next;
       this.battleLocked = false;
       const msg = `${b.enemyName} enviou ${getKiboMon(next.id).name}!`;
-      this.setLog(msg); this.narrate(msg);
+      this.setLog(msg);
       return;
     }
     this.battleLocked = false;
@@ -457,7 +468,7 @@ export class Game {
       this.initBattlePP();
       this.battleLocked = false;
       const msg = `Vai, ${getKiboMon(mon.id).name}!`;
-      this.setLog(msg); this.narrate(msg);
+      this.setLog(msg);
       this.refreshHUD();
       return;
     }
@@ -501,9 +512,9 @@ export class Game {
       if (caught.shiny) { this.state.shinyCount += 1; audio.fanfare(); toast('✨ KiboMon BRILHANTE! Raríssimo! Você é sortudo demais!'); }
       if (this.state.captureStreak >= 3) toast(`🔥 Sequência de ${this.state.captureStreak} capturas seguidas! Você está imparável!`);
       if (this.state.party.length < 6) { this.state.party.push(caught); this.setLog(`Capturou ${caught.shiny ? '✨ BRILHANTE ' : ''}${getKiboMon(caught.id).name}! Ele entrou para a sua equipe!`); }
-      else { caught.box = this.boxWithSpace(); this.state.box.push(caught); this.setLog(`Capturou ${caught.shiny ? '✨ BRILHANTE ' : ''}${getKiboMon(caught.id).name}! Sua equipe está cheia (6/6), então ele foi guardado no KiboCubo, na Caixa ${caught.box! + 1}. A KiboOrbe captura, o KiboCubo guarda!`); this.narrate('Sua equipe está cheia! O KiboMon novo foi guardado no KiboCubo. Abra o KiboCubo no Centro Kibo ou no PC do seu quarto.'); if (this.state.box.length >= 30) toast(`KiboCubo quase cheio: ${this.state.box.length}/36 guardados!`); }
+      else { caught.box = this.boxWithSpace(); this.state.box.push(caught); this.setLog(`Capturou ${caught.shiny ? '✨ BRILHANTE ' : ''}${getKiboMon(caught.id).name}! Sua equipe está cheia (6/6), então ele foi guardado no KiboCubo, na Caixa ${caught.box! + 1}. A KiboOrbe captura, o KiboCubo guarda!`); if (this.state.box.length >= 30) toast(`KiboCubo quase cheio: ${this.state.box.length}/36 guardados!`); }
       if (!this.state.caught.includes(caught.id)) this.state.caught.push(caught.id);
-      this.narrate(`Você capturou ${getKiboMon(caught.id).name}!`);
+      narration.speakBattle(`Você capturou ${getKiboMon(caught.id).name}!`, 'final');
       window.setTimeout(() => this.endBattle(true), 1100);
     } else { this.state.captureStreak = 0; this.setLog('A KiboOrbe balançou... balançou... e o KiboMon escapou!'); audio.hit(); }
     this.refreshHUD();
@@ -535,10 +546,10 @@ export class Game {
     if (r.evolvedTo) { const e = getKiboMon(r.evolvedTo); msg += ` O quê? ${getKiboMon(player.id).name} evoluiu para ${e.name}!`; toast(`Evolução! Agora é ${e.name}!`); }
     this.setLog(msg); audio.fanfare();
     window.setTimeout(() => {
-      if (b.isRival) { this.state.rivalBeaten = true; this.state.questsDone.push('q3'); this.narrate('Você venceu seu Rival! Que batalha incrível!'); ui.showDialog([`${this.state.rivalName}: "Argh! Você teve sorte dessa vez... Mas eu vou treinar e te vencer na Liga!"`, 'Professor Cedro: "Parabéns! Agora o mundo é seu. Vá para a Floresta de Musgo e siga para a Cidade Pedra!"'], this.state.rivalName, () => this.endBattle(true)); }
-      else if (b.gymId) { const gym = GYMS.find(g => g.id === b.gymId)!; this.state.badges.push(gym.id); audio.badge(); this.narrate(`Você conquistou a ${gym.badge}!`); ui.showDialog([`${gym.leader}: "Incrível! Você merece a ${gym.badge}!"`, `Você recebeu a ${gym.badge}! ${gym.badgeDesc}`, `Técnica Oculta liberada: ${gym.hm}!`], gym.leader, () => this.endBattle(true)); }
+      if (b.isRival) { this.state.rivalBeaten = true; this.state.questsDone.push('q3'); narration.speakBattle('Você venceu seu Rival! Que batalha incrível!', 'final'); ui.showDialog([`${this.state.rivalName}: "Argh! Você teve sorte dessa vez... Mas eu vou treinar e te vencer na Liga!"`, 'Professor Cedro: "Parabéns! Agora o mundo é seu. Vá para a Floresta de Musgo e siga para a Cidade Pedra!"'], this.state.rivalName, () => this.endBattle(true)); }
+      else if (b.gymId) { const gym = GYMS.find(g => g.id === b.gymId)!; this.state.badges.push(gym.id); audio.badge(); narration.speakBattle(`Você conquistou a ${gym.badge}!`, 'final'); ui.showDialog([`${gym.leader}: "Incrível! Você merece a ${gym.badge}!"`, `Você recebeu a ${gym.badge}! ${gym.badgeDesc}`, `Técnica Oculta liberada: ${gym.hm}!`], gym.leader, () => this.endBattle(true)); }
       else if (b.eliteIdx !== undefined) { this.state.flags[`elite${b.eliteIdx}`] = true; this.endBattle(true); if (b.eliteIdx === 3) this.championBattle(); }
-      else if (b.isChampion) { this.state.flags.champion = true; audio.badge(); this.narrate('Você é o novo Campeão de KiboMon!'); ui.showDialog([`${CHAMPION.name}: "Impossível... você é o novo Campeão da Liga, no Maracanã!"`, 'Você é o CAMPEÃO DE KIBOMON! O Hall da Fama agora tem o seu nome! Pós-jogo liberado: busque os Míticos #151 e #152!'], 'Liga dos Campeões', () => this.endBattle(true)); }
+      else if (b.isChampion) { this.state.flags.champion = true; audio.badge(); narration.speakBattle('Você é o novo Campeão de KiboMon!', 'final'); ui.showDialog([`${CHAMPION.name}: "Impossível... você é o novo Campeão da Liga, no Maracanã!"`, 'Você é o CAMPEÃO DE KIBOMON! O Hall da Fama agora tem o seu nome! Pós-jogo liberado: busque os Míticos #151 e #152!'], 'Liga dos Campeões', () => this.endBattle(true)); }
       else if (b.enemyName.includes('Eclipse')) { this.state.flags.eclipseBeaten = true; this.state.questsDone.push('q6'); this.state.flags.flute = true; toast('Você ganhou a Flauta Mágica!'); this.endBattle(true); }
       else this.endBattle(true);
       this.refreshHUD(); this.save();
@@ -549,6 +560,7 @@ export class Game {
     if (!this.battle) return;
     this.battleLocked = true;
     this.state.money = Math.max(0, this.state.money - 100);
+    narration.speakBattle('Você perdeu a batalha...', 'final');
     ui.showDialog(['Você perdeu... Mas todo grande treinador já perdeu um dia. Seus KiboMons foram curados no Centro Kibo mais próximo. Levante a cabeça e tente de novo!'], '—', () => {
       this.state.party.forEach(p => { p.hp = p.maxHp; });
       const c = this.nearestCenter();
