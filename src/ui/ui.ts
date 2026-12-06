@@ -208,11 +208,15 @@ export class UI {
 
   showKiboDex(state: GameState, onClose?: () => void) {
     const m = el('menu'); m.classList.add('show');
-    const rows = Array.from({ length: DEX_SIZE }, (_, i) => i + 1).map((id) => { const d = getKiboMon(id); const seen = state.seen.includes(id); const short = d.description.length > 45 ? d.description.slice(0, 45) + '…' : d.description; return `<div class="dex-row"><img src="${sprite(id, 'icon')}" alt="" /><b>#${String(id).padStart(3, '0')}</b> ${seen ? d.name : '???'} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><small>${seen ? short : 'Ainda não encontrado.'}</small></div>`; }).join('');
+    const rows = Array.from({ length: DEX_SIZE }, (_, i) => i + 1).map((id) => { const d = getKiboMon(id); const seen = state.seen.includes(id); const short = d.description.length > 45 ? d.description.slice(0, 45) + '…' : d.description; return `<div class="dex-row">${seen ? `<img data-ico="${id}" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />` : '<span class="dex-unk" aria-hidden="true">?</span>'}<b>#${String(id).padStart(3, '0')}</b> ${seen ? d.name : '???'} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><small>${seen ? short : 'Ainda não encontrado.'}</small></div>`; }).join('');
     const pct = Math.round(state.caught.length / DEX_SIZE * 100);
     const nextId = Array.from({ length: DEX_SIZE }, (_, i) => i + 1).find(id => !state.caught.includes(id));
     const nextHint = nextId ? `Quase lá! Falta a #${String(nextId).padStart(3, '0')} ${getKiboMon(nextId).name} (${getKiboMon(nextId).habitat}).` : 'KiboDex completa! Você é uma Lenda Viva!';
     m.innerHTML = `<div class="menu-card dex-card"><h2>📖 KiboDex — ${state.caught.length} capturados / ${DEX_SIZE} (${pct}%)</h2><p>${nextHint}</p><div class="dex-list">${rows}</div><button class="menu-close">Fechar (X)</button></div>`;
+    // ícones só dos vistos, desenhados aos poucos para a tela abrir na hora
+    const pend = Array.from(m.querySelectorAll<HTMLImageElement>('img[data-ico]'));
+    const fill = () => { for (let k = 0; k < 8 && pend.length; k++) { const im = pend.shift()!; im.src = sprite(Number(im.dataset.ico), 'icon'); } if (pend.length && document.body.contains(m)) requestAnimationFrame(fill); };
+    requestAnimationFrame(fill);
     // Fechar volta para de onde veio: do título, volta ao título (antes, o
     // título sumia e o jogo travava sem botões); do menu, só fecha.
     m.querySelector('.menu-close')?.addEventListener('click', () => { if (onClose) onClose(); else this.hideMenu(); });
@@ -385,6 +389,20 @@ export class UI {
       guide.show('move', sup || first, sup ? 'Esse golpe é SUPER eficaz!' : 'Escolha um golpe para atacar.'); return;
     }
     guide.clear();
+  }
+  /** Desenha em tempos ociosos o que a próxima batalha vai pedir, para ela abrir sem engasgo. */
+  prewarmBattle(mapId: string, partnerId: number | undefined, wildIds: number[], appearance?: Appearance | null) {
+    const theme = (ARENA_THEME[mapId] || 'floresta') as ArenaTheme;
+    const portrait = window.innerHeight > window.innerWidth || window.innerWidth <= 700;
+    const sceneAspect = window.innerWidth / Math.max(200, window.innerHeight * (portrait ? 0.62 : 0.7));
+    const jobs: Array<() => void> = [
+      () => battleBackdrop(theme, sceneAspect), () => battlePlatform(theme, 'enemy'), () => battlePlatform(theme, 'player'),
+      () => { if (partnerId) sprite(partnerId, 'back'); }, () => { if (appearance) heroFigure(appearance, 'up', 2); },
+      ...wildIds.slice(0, 8).map((id) => () => { sprite(id, 'front'); }),
+    ];
+    const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback || ((f: () => void) => window.setTimeout(f, 60));
+    const run = () => { const j = jobs.shift(); if (!j) return; try { j(); } catch { /* ignora */ } idle(run); };
+    idle(run);
   }
   constructor() { window.addEventListener('keydown', (e) => this.battleKeys(e)); }
   private lastHp: { e?: number; p?: number } = {};

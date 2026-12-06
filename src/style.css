@@ -890,3 +890,5 @@ button, summary, .menu-item, .pk-btn, .starter-card, .swatch, .choice-btn, .hud-
 }
 input, textarea { -webkit-user-select: text; user-select: text; }
 button:active:not(:disabled), .menu-item:active, .pk-btn:active:not(:disabled), .starter-card:active { transform: translateY(2px) scale(.985); filter: brightness(.95); }
+.dex-row .dex-unk { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: rgba(15,23,42,.35); color: rgba(255,255,255,.6); font-weight: 900; flex: none; }
+.dex-row img { width: 32px; height: 32px; flex: none; image-rendering: pixelated; }

@@ -170,6 +170,8 @@ export class Game {
     this.ffx = this.state.x; this.ffy = this.state.y + 1;
     this.prevTile = { x: this.state.x, y: this.state.y + 1 };
     audio.playTrack(MAP_META[this.state.mapId]?.kind === 'city' || MAP_META[this.state.mapId]?.kind === 'league' ? 'town' : 'route');
+    const cityW = CITIES.find(c => c.name === MAP_META[this.state.mapId]?.wild);
+    ui.prewarmBattle(this.state.mapId, first?.id, cityW ? cityW.wild.concat(EXTRA_WILD[this.state.mapId] || []).map((w: { id: number }) => w.id) : [], this.state.appearance);
   }
   private tileAt(x: number, y: number): string { const map = MAPS[this.state.mapId]; return map.rows[y]?.[x] || '#'; }
   /**
