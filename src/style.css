@@ -382,3 +382,102 @@ img.creator-preview { width: 160px; height: 160px; image-rendering: pixelated; b
   .title-mascot { width: 48px; height: 48px; }
   .title-mascot.main { width: 72px; height: 72px; }
 }
+
+/* =====================================================================
+   Tema v7: painéis creme com contorno marinho e quina azul, no acabamento
+   dos RPGs de DS e do Luzaria. Só visual: não muda tamanhos nem marcação.
+   ===================================================================== */
+:root { --ink: #241a30; --cream: #fff8e4; --cream-2: #f3e7c4; --edge: #5a86e0; --edge-dk: #2e4aa8; --gold: #f0c040; }
+html, body { background: #14101c; }
+
+/* HUD */
+#hud .hud-left { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 10px; box-shadow: inset 0 0 0 2px var(--edge), 0 3px 0 var(--ink); }
+.hud-title { color: var(--ink); text-shadow: none; }
+.hud-title small { color: var(--edge-dk); }
+.hud-sub { color: #4a3c58; }
+.hud-btn { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--edge), 0 3px 0 var(--ink); font-weight: 800; }
+.hud-btn:hover { background: #fff; }
+.hud-btn:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px var(--edge), 0 1px 0 var(--ink); }
+#banner { background: var(--gold); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 2px #fff3b0, 0 3px 0 var(--ink); }
+
+/* Diálogo */
+#dialog { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 10px; box-shadow: inset 0 0 0 3px var(--edge), inset 0 0 0 5px var(--ink), 0 6px 0 rgba(20,16,28,.55); padding: 22px 22px 14px; }
+.dlg-speaker { position: absolute; top: -17px; left: 18px; background: var(--edge); color: #fff; border: 3px solid var(--ink); border-radius: 6px; padding: 2px 14px; font-size: 14px; text-shadow: 0 1px 0 var(--ink); }
+.dlg-text { color: var(--ink); font-weight: 700; }
+.dlg-hint { color: #7a6a88; }
+
+/* Menus */
+#menu { background: rgba(20,16,28,.66); }
+.menu-card { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 12px; box-shadow: inset 0 0 0 3px var(--edge), inset 0 0 0 5px var(--ink), 0 8px 0 rgba(20,16,28,.55); }
+.menu-card h2 { color: var(--edge-dk); text-shadow: none; }
+.menu-card p, .menu-card small, .menu-card h3 { color: var(--ink); }
+.menu-item { background: var(--cream-2); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 0 3px 0 var(--ink); }
+.menu-item span { color: #6a5a78; }
+.menu-item:hover { background: #fff; }
+.menu-item:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.menu-close { background: var(--cream-2); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; font-weight: 800; box-shadow: 0 3px 0 var(--ink); }
+.dex-row { border-bottom-color: #d8c89c; color: var(--ink); }
+.dex-row small { color: #6a5a78; }
+
+/* Batalha: cena de campo com plataformas, caixas de informação e caixa de texto */
+#battle { background: rgba(20,16,28,.5); }
+#battle .battle-card { --sky1: #7cc4f4; --sky2: #d4f0ff; --fld1: #7ec850; --fld2: #4a9a3c;
+  background:
+    radial-gradient(ellipse 60% 14% at 50% 44%, rgba(255,255,255,.18), transparent 70%),
+    linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 41%, var(--fld1) 41%, var(--fld2) 100%);
+  border: 4px solid var(--ink); border-radius: 12px; box-shadow: inset 0 0 0 3px var(--edge), 0 10px 0 rgba(20,16,28,.5); }
+#battle .battle-card.arena-pedra { --sky1: #b4b8c8; --sky2: #e8e8f0; --fld1: #a89c88; --fld2: #7a6e5e; }
+#battle .battle-card.arena-agua { --sky1: #5ab0ec; --sky2: #c8ecff; --fld1: #4ab4cc; --fld2: #2a7aa0; }
+#battle .battle-card.arena-noite { --sky1: #2a2a5a; --sky2: #5a5aa0; --fld1: #3e4a7a; --fld2: #22284e; }
+#battle .battle-card.arena-sertao { --sky1: #f4a868; --sky2: #ffe4b0; --fld1: #d8a058; --fld2: #a8702c; }
+.battle-context { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 0 3px 0 var(--ink); font-weight: 900; padding: 4px 12px; }
+.hp-balloon { background: var(--cream); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--cream-2), 0 3px 0 var(--ink); color: var(--ink); }
+.hp-balloon::after { display: none; }
+.hp-balloon b { text-transform: uppercase; letter-spacing: .4px; }
+.hp-balloon small { color: #5a4a68; }
+.hp-balloon .hpbar { background: #3a3048; border: 2px solid var(--ink); border-radius: 6px; height: 12px; overflow: hidden; padding: 0; }
+.hp-balloon .hpbar i { display: block; height: 100%; border-radius: 0; background-image: linear-gradient(180deg, rgba(255,255,255,.45) 0 30%, rgba(0,0,0,.18) 70% 100%); background-blend-mode: overlay; }
+.hp-label { background: var(--ink); color: #ffd84a; border-radius: 4px; }
+.b-sprite-player, .b-sprite-enemy { background: none; border: none; box-shadow: none; filter: drop-shadow(0 3px 0 rgba(20,16,28,.28)); }
+.platform { background: radial-gradient(ellipse at 50% 40%, #9fe070 0 55%, #5aa83c 56% 80%, rgba(30,60,20,.55) 81% 100%); border-radius: 50%; opacity: .95; }
+#battle .arena-pedra .platform { background: radial-gradient(ellipse at 50% 40%, #c8c0b0 0 55%, #8e8472 56% 80%, rgba(40,34,26,.55) 81% 100%); }
+#battle .arena-noite .platform { background: radial-gradient(ellipse at 50% 40%, #6a78b8 0 55%, #3e4a82 56% 80%, rgba(10,12,30,.6) 81% 100%); }
+.battle-log { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 3px var(--edge), 0 3px 0 var(--ink); font-weight: 800; padding: 12px 14px; }
+.battle-log.ds-prompt { background: var(--cream); border: 3px solid var(--ink); }
+.guided-tip { background: #fff3b0; color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; }
+.battle-cry { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 0 3px 0 var(--ink); }
+.action-btn { color: var(--ink); background: var(--cream); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 2px #fff, 0 4px 0 var(--ink); text-shadow: none; position: relative; }
+.action-btn::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; border-right: 3px solid var(--ink); border-radius: 4px 0 0 4px; }
+.action-btn:active, .capture-btn:active, .battle-cancel:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+.act-fight, .act-team, .act-items, .act-run { background: var(--cream); }
+.act-fight::before { background: #e84a4a; } .act-team::before { background: #3cb860; } .act-items::before { background: #f08a2a; } .act-run::before { background: #3a9ae8; }
+.capture-btn { background: #cdeb7a; color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 2px #eaffb0, 0 4px 0 var(--ink); }
+.capture-btn:disabled { background: #cfc8d8; color: #6a5a78; border-color: var(--ink); }
+.battle-cancel, .battle-back { background: var(--cream-2); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 0 3px 0 var(--ink); }
+.move-btn, .ds-move { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: inset 0 0 0 2px #fff, 0 3px 0 var(--ink); }
+.move-btn.super { background: #fff0a8; }
+.move-btn span:not(.move-type) { color: #5a4a68; }
+.team-row { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 0 3px 0 var(--ink); }
+.team-row small { color: #5a4a68; }
+
+/* Tela de título e criação */
+.title-logo { color: #ffd84a; text-shadow: 0 3px 0 #a8641c, 0 6px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink); }
+.title-sub { color: #fff; text-shadow: 0 2px 0 var(--ink); }
+.starter-card { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: 10px; box-shadow: inset 0 0 0 2px var(--edge), 0 4px 0 var(--ink); }
+.starter-card:hover { background: #fff; }
+.starter-card small { color: #5a4a68; }
+
+/* Ajustes v7.1 */
+.title-sub { color: var(--edge-dk); text-shadow: none; }
+.title-card { background: var(--cream); border: 3px solid var(--ink); box-shadow: inset 0 0 0 3px var(--edge), inset 0 0 0 5px var(--ink), 0 10px 0 rgba(20,16,28,.5); color: var(--ink); }
+.title-card p, .title-card small { color: var(--ink); }
+.ds-moves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.move-btn .move-type { display: inline-block; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.55); border: 2px solid var(--ink); font-size: 10px; padding: 2px 6px; }
+.move-btn .move-name { color: var(--ink); font-size: 15px; word-break: normal; overflow-wrap: anywhere; }
+.move-btn .move-pp { color: #4a3c58; font-size: 11px; }
+.move-btn .move-eff { color: #157a3a; }
+@media (max-width: 700px) {
+  .ds-move { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; gap: 3px; padding: 8px; min-height: 0; }
+  .ds-move .move-type, .ds-move .move-name, .ds-move .move-pp, .ds-move .move-eff { grid-column: 1; grid-row: auto; }
+  .ds-move .move-type { justify-self: start; }
+}
