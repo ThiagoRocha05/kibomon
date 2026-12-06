@@ -65,8 +65,8 @@ export class UI {
         <div class="hud-sub">📖 ${state.caught.length}/152 • 🔥 ${state.captureStreak} • ✨ ${state.shinyCount}</div>
       </div>
       <div class="hud-right">
-        <button id="btn-narr" class="hud-btn">Narração: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}</button>
-        <button id="btn-guided" class="hud-btn">Modo Guiado: ${state.guided ? 'ON' : 'OFF'}</button>
+        <button id="btn-narr" class="hud-btn">🗣️ Voz: ${state.narrationOn ? 'ON' : 'OFF'}</button>
+        <button id="btn-guided" class="hud-btn">🧒 Guia: ${state.guided ? 'ON' : 'OFF'}</button>
         <button id="btn-save" class="hud-btn">💾 Salvar</button>
         <button id="btn-menu" class="hud-btn">☰ Menu</button>
       </div>`;
@@ -204,20 +204,22 @@ export class UI {
     }
     // Pergunta estilo DS (referência 3) na tela de golpes: "O que {parceiro} vai fazer?"
     const prompt = this.battleView === 'moves' ? `O que ${pd.name} vai fazer?` : opts.log;
-    // Arena estilo Luzaria: inimigo grande em cima à direita, parceiro de
-    // costas grande embaixo à esquerda, cada um na sua plataforma elíptica,
-    // com balão de HP em cima e grito curto na entrada.
+    // Arena estilo DS (v6): grade 2x2 — balão do rival + rival em cima,
+    // parceiro de costas + balão embaixo. Cabe inteira em 100dvh, sem corte:
+    // os botões Lutar / Equipe / Itens / Fugir ficam sempre visíveis.
     const cry = firstRender ? (CRY_BY_TYPE[ed.types[0]] || 'Grr!') : '';
     b.innerHTML = `<div class="battle-card arena-${theme}">
       <div class="battle-context">${opts.enemyName}</div>
-      <div class="battle-arena luzaria-arena">
-        <div class="b-side b-enemy-side">${balloon(ed, opts.enemy, enemyPct)}<div class="b-sprite-wrap"><img class="b-sprite-enemy" src="${sprite(opts.enemy.id, 'front')}" alt="${ed.name}" /><div class="platform"></div></div>${cry ? `<div class="battle-cry">${cry}</div>` : ''}</div>
-        <div class="b-side b-player-side">${balloon(pd, opts.player, playerPct)}<div class="b-sprite-wrap"><img class="b-sprite-player" src="${sprite(opts.player.id, 'back')}" alt="${pd.name}" /><div class="platform"></div></div></div>
+      <div class="battle-arena ds-arena">
+        <div class="ds-cell ds-eb">${balloon(ed, opts.enemy, enemyPct)}</div>
+        <div class="b-side b-enemy-side ds-cell ds-es"><div class="b-sprite-wrap"><img class="b-sprite-enemy" src="${sprite(opts.enemy.id, 'front')}" alt="${ed.name}" /><div class="platform"></div></div>${cry ? `<div class="battle-cry">${cry}</div>` : ''}</div>
+        <div class="b-side b-player-side ds-cell ds-ps"><div class="b-sprite-wrap"><img class="b-sprite-player" src="${sprite(opts.player.id, 'back')}" alt="${pd.name}" /><div class="platform"></div></div></div>
+        <div class="ds-cell ds-pb">${balloon(pd, opts.player, playerPct)}</div>
       </div>
       <div class="battle-log ${this.battleView === 'moves' ? 'ds-prompt' : ''}">${prompt}</div>
       ${opts.guided && enemyWeak && !opts.isTrainer ? '<div class="guided-tip">💡 O rival está fraco! É a hora de usar a KiboOrbe!</div>' : ''}
       ${opts.guided && playerPct < 0.35 ? '<div class="guided-tip">💡 Seu parceiro está fraco! Use uma Poção!</div>' : ''}
-      ${actionsHtml}
+      <div class="battle-panel">${actionsHtml}</div>
     </div>`;
     b.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = (btn as HTMLElement).dataset.view as 'actions' | 'moves' | 'team' | 'items'; if (this.lastBattleOpts) this.renderBattle(this.lastBattleOpts); }));
     b.querySelectorAll('.move-btn[data-move]').forEach((btn) => btn.addEventListener('click', () => { this.battleView = 'actions'; opts.onMove((btn as HTMLElement).dataset.move!); }));
