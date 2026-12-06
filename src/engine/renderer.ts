@@ -384,7 +384,10 @@ export class WorldRenderer {
         items.push({ sortY: base, draw: () => this.blit(bedSprite(), sx - 1, sy - 2) });
       } else if (ch === 'H' || ch === 'L' || ch === 'C' || ch === 'G') {
         const spr = buildingSprite(ch, st.roof, st.wall, st.tree === 'snowpine');
-        items.push({ sortY: base, draw: () => this.blit(spr, sx + 8 - 19, sy + TS - 41) });
+        items.push({ sortY: base, draw: () => {
+          this.blit(spr, sx + 8 - 19, sy + TS - 41);
+          if (ch === 'H' || ch === 'C') this.chimneySmoke(sx + 8 - 19 + 28, sy + TS - 41 + 7);
+        } });
       } else if (ch === 'f') {
         const hd = this.hedge.get(y * map.w + x) || { mode: 'bush' as HedgeMode, l: false, r: false };
         const spr = hedgeSprite(b, hd.mode, hd.l, hd.r, Math.floor(hash2(x, y, 17) * 6), st);
@@ -454,6 +457,21 @@ export class WorldRenderer {
     }
     // 6) partículas do bioma
     this.drawParticles(ox, oy, dt);
+  }
+
+  /** Fumaça subindo da chaminé: 5 baforadas que sobem, abrem e somem. */
+  private chimneySmoke(cx: number, cy: number) {
+    const ctx = this.ctx;
+    for (let i = 0; i < 5; i++) {
+      const t = ((this.clock * 0.35 + i / 5) % 1);
+      const px = Math.round(cx + t * 7 + Math.sin(this.clock * 1.4 + i * 2) * 1.2), py = Math.round(cy - t * 20);
+      const sz = 2 + Math.floor(t * 3);
+      ctx.globalAlpha = 0.8 * (1 - t);
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(px, py, sz, sz);
+      ctx.globalAlpha = 0.25 * (1 - t);
+      ctx.fillStyle = '#94a3b8'; ctx.fillRect(px + 1, py + 1, sz, sz);
+    }
+    ctx.globalAlpha = 1;
   }
 
   private drawParticles(ox: number, oy: number, dt: number) {

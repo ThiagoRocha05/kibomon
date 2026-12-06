@@ -165,11 +165,11 @@ export function bakeGround(map: BakeMap, b: Biome, seed: number, st: WorldStyle 
     // grama base: duas escalas de ruído, dithering Bayer entre tons vizinhos
     for (let j = 0; j < TS; j++) for (let i = 0; i < TS; i++) {
       const gx = X + i, gy = Y + j;
-      const n = vnoise(gx, gy, 9, seed) * 0.62 + vnoise(gx, gy, 4, seed + 3) * 0.38;
+      const n = vnoise(gx, gy, 30, seed + 11) * 0.34 + vnoise(gx, gy, 11, seed) * 0.4 + vnoise(gx, gy, 4, seed + 3) * 0.26;
       const t = bayer(gx, gy);
       let col = b.ground[1];
-      if (n > 0.6 + (t - 0.5) * 0.16) col = gLight;
-      else if (n < 0.34 + (t - 0.5) * 0.16) col = gDark;
+      if (n > 0.57 + (t - 0.5) * 0.14) col = gLight;
+      else if (n < 0.4 + (t - 0.5) * 0.14) col = gDark;
       R(x, col, gx, gy);
     }
     if (ch === 'g') { bakeTallGrassBase(x, tx, ty, grassBiome(b, st)); continue; }
@@ -199,6 +199,20 @@ export function bakeGround(map: BakeMap, b: Biome, seed: number, st: WorldStyle 
       R(x, dark(f, 0.25), X + ox - 1, Y + oy, 3, 3); R(x, f, X + ox - 1, Y + oy, 2, 2); R(x, '#fff7c0', X + ox, Y + oy + 1, 1, 1);
     }
   }
+  // sombras suaves no chão: copa das árvores e base das casas (luz vinda de cima à esquerda)
+  x.save();
+  for (let ty = 0; ty < map.h; ty++) for (let tx = 0; tx < map.w; tx++) {
+    const ch = at(tx, ty), X = tx * TS, Y = ty * TS;
+    const border = tx === 0 || ty === 0 || tx === map.w - 1 || ty === map.h - 1;
+    if (ch === 'T' && !border) {
+      x.globalAlpha = 0.2; x.fillStyle = '#0b1a14';
+      x.beginPath(); x.ellipse(X + 11, Y + 14, 12, 5, 0, 0, Math.PI * 2); x.fill();
+    } else if (ch === 'H' || ch === 'L' || ch === 'C' || ch === 'G') {
+      x.globalAlpha = 0.24; x.fillStyle = '#0b1a14';
+      x.beginPath(); x.ellipse(X + 11, Y + TS + 2, 22, 4.5, 0, 0, Math.PI * 2); x.fill();
+    }
+  }
+  x.restore();
   return c;
 }
 
