@@ -12,6 +12,18 @@ import type { GameState } from '../engine/state';
 import { guide } from './guide';
 
 export function el(id: string): HTMLElement { return document.getElementById(id)!; }
+/** Ícones de pixel do HUD (moeda e medalha), desenhados em grade 10x10. */
+const ICONS: Record<string, { rows: string[]; pal: Record<string, string> }> = {
+  coin: { rows: ['...1111...', '..122221..', '.12333321.', '.12322321.', '.12322321.', '.12322321.', '.12333321.', '..122221..', '...1111...', '..........'], pal: { '1': '#5a3a0a', '2': '#e0a020', '3': '#ffe060' } },
+  medal: { rows: ['.11....11.', '.141..141.', '..141141..', '...1441...', '...1111...', '..122221..', '.12333321.', '.12322321.', '..122221..', '...1111...'], pal: { '1': '#241a30', '2': '#e0a020', '3': '#ffe060', '4': '#e8483a' } },
+};
+const iconCache = new Map<string, string>();
+function pixIcon(k: string): string {
+  const hit = iconCache.get(k); if (hit) return hit;
+  const d = ICONS[k]; const c = document.createElement('canvas'); c.width = 10; c.height = 10; const x = c.getContext('2d')!;
+  d.rows.forEach((r, y) => [...r].forEach((ch, i) => { if (d.pal[ch]) { x.fillStyle = d.pal[ch]; x.fillRect(i, y, 1, 1); } }));
+  const u = c.toDataURL(); iconCache.set(k, u); return u;
+}
 export function toast(msg: string) { const t = el('toast'); t.textContent = msg; t.classList.add('show'); window.setTimeout(() => t.classList.remove('show'), 2600); }
 
 /** Grito curto de cada KiboMon ao entrar na batalha (padrão Luzaria: balão de grito). */
@@ -93,39 +105,26 @@ export class UI {
   isDialogOpen(): boolean { return el('dialog').classList.contains('show'); }
   isBattleOpen(): boolean { return el('battle').classList.contains('show'); }
 
-  renderHUD(state: GameState, cbs: { onMenu: () => void; onNarration: () => void; onGuided: () => void; onSave: () => void }) {
+  renderHUD(state: GameState, cbs: { onMenu: () => void; onHint: () => void; onNarration?: () => void; onGuided?: () => void; onSave?: () => void }) {
     const h = el('hud');
     const first = state.party[0];
-    // HUD compacto: faixa com o nome do lugar e o parceiro com barrinha de HP.
-    // Dinheiro, itens e KiboDex ficam recolhidos no botão "i".
+    // HUD no formato do Luzaria: uma faixa escura fina no alto, com ícones de pixel,
+    // a barra de HP do parceiro, os contadores e, à direita, "Dica" e o menu.
     const pct = first ? Math.max(0, Math.min(1, first.hp / first.maxHp)) : 0;
-    const hpCol = pct > 0.5 ? '#3cc85a' : pct > 0.25 ? '#f0c040' : '#e8483a';
-    const party = first
-      ? `<div class="hud-party" title="${getKiboMon(first.id).name} Nv.${first.level} HP ${first.hp}/${first.maxHp}"><img src="${sprite(first.id, 'icon')}" alt="" /><span class="hud-pname">${getKiboMon(first.id).name}<small>Nv.${first.level}</small></span><span class="hud-hp"><i style="width:${pct * 100}%;background:${hpCol}"></i></span></div>`
-      : '';
-    h.innerHTML = `
-      <div class="hud-left">
-        <div class="hud-place"><span class="hud-pin">◆</span><span class="hud-place-name">${state.currentCity}</span><span class="hud-badges" title="Insígnias">🏅${state.badges.length}/${badgeGoal(state.flags)}</span></div>
-        ${party}
-        <details class="hud-more" ${this.hudMoreOpen ? 'open' : ''}>
-          <summary aria-label="Mais informações">i</summary>
-          <div class="hud-more-box">
-            <b>${state.playerName}</b>
-            <span>💰 ${state.money}</span><span>🔮 x${state.orbes}</span><span>🧪 x${state.potions}</span>
-            <span>📖 ${state.caught.length}/${DEX_SIZE}</span><span>🔥 ${state.captureStreak}</span><span>✨ ${state.shinyCount}</span>
-          </div>
-        </details>
-      </div>
-      <div class="hud-right">
-        <button id="btn-narr" class="hud-btn" title="Narração"><span class="hb-ico">🗣️</span><span class="hb-txt">Voz: ${state.narrationOn ? 'ON' : 'OFF'}</span></button>
-        <button id="btn-guided" class="hud-btn" title="Modo Guiado"><span class="hb-ico">🧒</span><span class="hb-txt">Guia: ${state.guided ? 'ON' : 'OFF'}</span></button>
-        <button id="btn-save" class="hud-btn" title="Salvar"><span class="hb-ico">💾</span><span class="hb-txt">Salvar</span></button>
-        <button id="btn-menu" class="hud-btn hud-menu" title="Menu (M)"><span class="hb-ico">☰</span><span class="hb-txt">Menu</span></button>
+    const hpCol = pct > 0.5 ? '#2ec4a6' : pct > 0.25 ? '#f0c040' : '#e8483a';
+    const mon = first
+      ? `<span class="lz-mon"><img src="${sprite(first.id, 'icon')}" alt="" /><i class="lz-hp"><b style="width:${pct * 100}%;background:${hpCol}"></b><em>${Math.max(0, first.hp)}/${first.maxHp}</em></i><span class="lz-lv">Nv ${first.level}</span></span>`
+      : `<span class="lz-mon lz-empty">${state.playerName || ''}</span>`;
+    h.innerHTML = `<div class="lz-bar">
+        ${mon}
+        <span class="lz-stat"><img src="${pixIcon('medal')}" alt="" />${state.badges.length}/${badgeGoal(state.flags)}</span>
+        <span class="lz-stat"><img src="${kiboOrbeSprite(16)}" alt="" />${state.orbes}</span>
+        <span class="lz-stat lz-hide-s"><img src="${pixIcon('coin')}" alt="" />${state.money}</span>
+        <span class="lz-place">${state.currentCity}</span>
+        <button id="btn-hint" class="lz-dica" title="Dica: o que fazer agora">Dica</button>
+        <button id="btn-menu" class="lz-menu" title="Menu (M)" aria-label="Menu"><i></i><i></i><i></i></button>
       </div>`;
-    (h.querySelector('.hud-more') as HTMLDetailsElement).addEventListener('toggle', (e) => { this.hudMoreOpen = (e.target as HTMLDetailsElement).open; });
-    (document.getElementById('btn-narr') as HTMLButtonElement).onclick = cbs.onNarration;
-    (document.getElementById('btn-guided') as HTMLButtonElement).onclick = cbs.onGuided;
-    (document.getElementById('btn-save') as HTMLButtonElement).onclick = cbs.onSave;
+    (document.getElementById('btn-hint') as HTMLButtonElement).onclick = cbs.onHint;
     (document.getElementById('btn-menu') as HTMLButtonElement).onclick = cbs.onMenu;
   }
 
@@ -160,6 +159,21 @@ export class UI {
     pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) { e.preventDefault(); apply(e); } });
     pad.addEventListener('pointerup', (e) => { if (e.pointerId === pid) release(); });
     pad.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) release(); });
+    // direcional flutuante, como no Luzaria: tocar em qualquer ponto da metade esquerda
+    // traz o direcional para debaixo do dedo (a criança não precisa acertar o círculo)
+    const zone = document.createElement('div'); zone.id = 'padzone'; t.prepend(zone);
+    const home = () => { pad.classList.remove('floating'); pad.style.left = ''; pad.style.top = ''; };
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); pid = e.pointerId;
+      const r = pad.getBoundingClientRect();
+      pad.classList.add('floating'); pad.style.left = `${e.clientX - r.width / 2}px`; pad.style.top = `${e.clientY - r.height / 2}px`;
+      try { zone.setPointerCapture(pid); } catch { /* ok */ }
+      apply(e);
+    });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId === pid) { e.preventDefault(); apply(e); } });
+    const zEnd = (e: PointerEvent) => { if (e.pointerId === pid) { release(); home(); } };
+    zone.addEventListener('pointerup', zEnd); zone.addEventListener('pointercancel', zEnd);
+    zone.addEventListener('contextmenu', (e) => e.preventDefault());
     pad.addEventListener('contextmenu', (e) => e.preventDefault());
     // A e B respondem ao toque (não ao clique) e mostram o botão afundado
     const press = (id: string, fn: () => void) => {
@@ -192,7 +206,6 @@ export class UI {
         <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (251)</button>
       </div>
       <div class="title-toggles">
-        <button id="tg-guided" class="hud-btn">🧒 Guia: ${state.guided ? 'ON' : 'OFF'}</button>
         <button id="tg-narr" class="hud-btn">🗣️ Voz: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}</button>
       </div>
       <p class="title-foot">WASD / Setas para andar • Z / Enter confirma • X / Esc cancela • M abre o menu</p>
@@ -201,7 +214,7 @@ export class UI {
     </div>`;
     (document.getElementById('btn-new') as HTMLButtonElement).onclick = () => { this.hideMenu(); cbs.onNew(); };
     document.getElementById('btn-continue')?.addEventListener('click', () => { this.hideMenu(); cbs.onContinue(); });
-    (document.getElementById('tg-guided') as HTMLButtonElement).onclick = () => { cbs.onToggleGuided(); this.showTitle(state, hasSave, cbs); };
+    void cbs.onToggleGuided;
     (document.getElementById('tg-narr') as HTMLButtonElement).onclick = () => { cbs.onToggleNarration(); this.showTitle(state, hasSave, cbs); };
     document.getElementById('btn-kibodex')?.addEventListener('click', () => this.showKiboDex(state, () => this.showTitle(state, hasSave, cbs)));
   }
@@ -222,11 +235,35 @@ export class UI {
     m.querySelector('.menu-close')?.addEventListener('click', () => { if (onClose) onClose(); else this.hideMenu(); });
   }
 
-  showStarterChoice(cbs: { onPick: (id: number) => void }) {
+  /** Antes de tudo: jogar com o Modo Guiado (mãozinha, seta, dicas e voz) ou sozinho. */
+  showGuideAsk(onPick: (guided: boolean) => void, speak?: (t: string) => void) {
+    const m = el('menu'); m.classList.add('show'); m.classList.remove('title-menu');
+    m.innerHTML = `<div class="menu-card guide-ask"><h2>Como você quer jogar?</h2>
+      <div class="ga-row">
+        <button class="ga-opt" data-g="1"><span class="ga-ico">🧒</span><b>Com ajuda</b><small>Uma mãozinha mostra o botão certo, a seta mostra o caminho e as dicas aparecem na hora.</small></button>
+        <button class="ga-opt" data-g="0"><span class="ga-ico">🧭</span><b>Sozinho</b><small>Sem setas nem dicas. Você descobre tudo explorando.</small></button>
+      </div><p class="ga-foot">Dá para trocar depois em Menu, Opções.</p></div>`;
+    speak?.('Como você quer jogar? Com ajuda, ou sozinho?');
+    m.querySelectorAll<HTMLElement>('.ga-opt').forEach((b) => b.addEventListener('click', () => { this.hideMenu(); onPick(b.dataset.g === '1'); }));
+  }
+  showStarterChoice(cbs: { onPick: (id: number) => void; narrate?: (t: string) => void }) {
     const m = el('menu'); m.classList.add('show');
-    const cards = [1, 4, 7].map((id) => { const d = getKiboMon(id); return `<button class="starter-card" data-id="${id}"><img src="${sprite(id, 'front')}" alt="${d.name}" /><b>${d.name}</b><span>${d.types.join(' / ')}</span><small>${d.description}</small><i>🔮 KiboOrbe</i></button>`; }).join('');
-    m.innerHTML = `<div class="menu-card"><h2>Escolha seu parceiro!</h2><p>Três KiboOrbes brilham sobre a mesa do laboratório. Escolha com o coração.</p><div class="starter-row">${cards}</div><div class="orbe"><img src="${kiboOrbeSprite(48)}" alt="KiboOrbe" /></div></div>`;
-    m.querySelectorAll('.starter-card').forEach((b) => b.addEventListener('click', () => { const id = Number((b as HTMLElement).dataset.id); this.hideMenu(); cbs.onPick(id); }));
+    const cards = [1, 4, 7].map((id) => { const d = getKiboMon(id); return `<button class="starter-card" data-id="${id}" aria-pressed="false"><img src="${sprite(id, 'front')}" alt="${d.name}" /><b>${d.name}</b><span>${d.types.join(' / ')}</span><small>${d.description}</small></button>`; }).join('');
+    m.innerHTML = `<div class="menu-card starter-pick"><h2>Escolha seu parceiro!</h2><p class="st-help">Toque em um KiboMon para ver. Depois confirme.</p><div class="starter-row">${cards}</div>
+      <button id="st-ok" class="creator-ok st-ok" disabled>Escolha um parceiro</button></div>`;
+    let pick = 0;
+    const ok = m.querySelector('#st-ok') as HTMLButtonElement;
+    const select = (b: HTMLElement) => {
+      pick = Number(b.dataset.id); const d = getKiboMon(pick);
+      m.querySelectorAll('.starter-card').forEach((c) => { c.classList.toggle('sel', c === b); c.setAttribute('aria-pressed', String(c === b)); });
+      ok.disabled = false; ok.textContent = `OK, quero o ${d.name}!`;
+      (m.querySelector('.st-help') as HTMLElement).innerHTML = `<b>${d.name}</b> · ${d.types.join(' / ')}<br>${d.description}`;
+      cbs.narrate?.(`${d.name}, tipo ${d.types.join(' e ')}. Toque em OK para escolher.`);
+      guide.show('starter-ok', ok, `Gostou do ${d.name}? Toque em OK!`);
+    };
+    m.querySelectorAll<HTMLElement>('.starter-card').forEach((b) => b.addEventListener('click', () => select(b)));
+    ok.addEventListener('click', () => { if (!pick) return; guide.complete('starter-ok'); guide.clear(); this.hideMenu(); cbs.onPick(pick); });
+    guide.show('starter-card', m.querySelector('.starter-card') as HTMLElement, 'Toque em um parceiro para conhecer.');
   }
 
 
@@ -337,7 +374,7 @@ export class UI {
         const md = getMove(mv); const eff = effectiveness(md.type, ed.types);
         const pp = opts.pp[mv] ?? maxPP(mv); const max = maxPP(mv); const out = pp <= 0;
         const badge = opts.guided ? (eff >= 2 ? '<i class="pk-eff up">SUPER!</i>' : eff === 0 ? '<i class="pk-eff no">NÃO AFETA</i>' : eff < 1 ? '<i class="pk-eff dn">FRACO</i>' : '') : '';
-        return `<button class="pk-btn pk-move move-btn" style="--tc:${TYPE_COLORS[md.type] || '#999'}" data-move="${mv}" ${out ? 'disabled' : ''}><span class="pk-mname">${mv}</span><span class="pk-mmeta"><span class="pk-type">${md.type}</span><span class="pk-pp">PP ${pp}/${max}</span></span>${badge}</button>`;
+        return `<button class="pk-btn pk-move move-btn" style="--tc:${TYPE_COLORS[md.type] || '#999'}" data-move="${mv}" data-score="${out ? -1 : Math.round(md.power * eff * (pd.types.includes(md.type) ? 1.5 : 1))}" ${out ? 'disabled' : ''}><span class="pk-mname">${mv}</span><span class="pk-mmeta"><span class="pk-type">${md.type}</span><span class="pk-pp">PP ${pp}/${max}</span></span>${badge}</button>`;
       }).join('');
       html = `<div class="pk-grid pk-moves">${btns}</div><button class="pk-btn pk-back" data-view="actions">Voltar</button>`;
     } else if (this.battleView === 'team') {
@@ -373,22 +410,39 @@ export class UI {
     this.battleGuide(opts, enemyWeak);
   }
   /** Tutorial dos primeiros combates: Lutar, depois o golpe forte, depois a KiboOrbe. */
-  private battleGuide(opts: { guided: boolean; isTrainer: boolean; orbes: number }, enemyWeak: boolean) {
+  private battleGuide(opts: { guided: boolean; isTrainer: boolean; orbes: number; potions: number; player: PartyMon }, enemyWeak: boolean) {
     if (!opts.guided) { guide.clear(); return; }
     const m = document.querySelector('#battle .pk-menu') as HTMLElement | null;
     if (!m) return;
+    const low = opts.player.hp / opts.player.maxHp < 0.35 && opts.potions > 0;
+    const canCatch = enemyWeak && !opts.isTrainer && opts.orbes > 0;
+    // sempre a melhor escolha do momento: curar, capturar ou o golpe mais forte
     if (this.battleView === 'actions') {
-      const cap = m.querySelector('#bt-cap') as HTMLElement | null;
-      if (enemyWeak && !opts.isTrainer && opts.orbes > 0 && !guide.isDone('capture')) {
-        guide.show('capture', cap, 'O rival está fraco. Toque em Capturar!'); return;
-      }
-      if (!guide.isDone('fight')) { guide.show('fight', m.querySelector('.act-fight') as HTMLElement, 'Toque em Lutar para escolher um golpe.'); return; }
-    } else if (this.battleView === 'moves' && !guide.isDone('move')) {
-      const sup = m.querySelector('.pk-eff.up')?.closest('button') as HTMLElement | null;
-      const first = m.querySelector('[data-move]:not([disabled])') as HTMLElement | null;
-      guide.show('move', sup || first, sup ? 'Esse golpe é SUPER eficaz!' : 'Escolha um golpe para atacar.'); return;
+      if (low) { guide.show('~heal', m.querySelector('.act-items') as HTMLElement, 'Seu parceiro está fraco! Abra a Mochila.'); return; }
+      if (canCatch) { guide.show('~cap', m.querySelector('#bt-cap') as HTMLElement, 'O rival está fraco. Toque em Capturar!'); return; }
+      guide.show('~fight', m.querySelector('.act-fight') as HTMLElement, 'Toque em Lutar para escolher um golpe.'); return;
+    }
+    if (this.battleView === 'items') {
+      if (low) { guide.show('~potion', m.querySelector('[data-item="potion"]') as HTMLElement, 'Use a Poção para curar!'); return; }
+      if (canCatch) { guide.show('~orb', m.querySelector('[data-item="capture"]') as HTMLElement, 'Jogue a KiboOrbe!'); return; }
+      guide.show('~back', m.querySelector('.pk-back') as HTMLElement, 'Volte e escolha Lutar.'); return;
+    }
+    if (this.battleView === 'moves') {
+      const best = Array.from(m.querySelectorAll<HTMLElement>('[data-move]')).sort((a, b) => Number(b.dataset.score) - Number(a.dataset.score))[0];
+      const sup = best?.querySelector('.pk-eff.up');
+      if (best) guide.show('~move', best, sup ? 'Esse golpe é SUPER eficaz!' : 'Esse é o seu golpe mais forte!');
+      return;
     }
     guide.clear();
+  }
+  /** Botão A mostra a ação possível (Falar, Curar, Ler...) e pulsa; no teclado aparece um aviso "Z". */
+  setActionHint(label: string | null) {
+    const a = document.getElementById('t-a');
+    if (a) { a.classList.toggle('has-action', !!label); a.dataset.label = label || ''; }
+    let chip = document.getElementById('act-hint');
+    if (!chip) { chip = document.createElement('div'); chip.id = 'act-hint'; document.getElementById('app')?.appendChild(chip) || document.body.appendChild(chip); }
+    chip.innerHTML = label ? `<b>Z</b> ${label}` : '';
+    chip.classList.toggle('show', !!label);
   }
   /** Desenha em tempos ociosos o que a próxima batalha vai pedir, para ela abrir sem engasgo. */
   prewarmBattle(mapId: string, partnerId: number | undefined, wildIds: number[], appearance?: Appearance | null) {

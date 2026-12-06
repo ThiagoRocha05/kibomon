@@ -84,6 +84,7 @@ export class Game {
       const cyc = ((this.walkPhase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       const q = Math.floor(cyc / (Math.PI / 2));
       this.renderer.setPose(this.lastDir, this.moveTarget ? [1, 0, 3, 0][q] : 0);
+      this.refreshActionHint();
     }
     if (this.state.guided && this.state.started && MAP_ORDER.includes(this.state.mapId)) { const t = this.guidedTarget(); this.renderer.setArrow(t.x, t.y, true); } else this.renderer.setArrow(0, 0, false);
     this.renderer.render();
@@ -116,7 +117,7 @@ export class Game {
     ui.showTitle(this.state, hasSave(), {
       onNew: () => this.newGame(),
       onContinue: () => { const s = loadGame(); if (s) { this.state = migrateState(s); this.afterLoad(); } },
-      onToggleGuided: () => { this.state.guided = !this.state.guided; },
+      onToggleGuided: () => { this.state.guided = !this.state.guided; guide.enabled = this.state.guided; },
       onToggleNarration: () => { this.state.narrationOn = !this.state.narrationOn; narration.setEnabled(this.state.narrationOn); },
     });
   }
@@ -130,6 +131,9 @@ export class Game {
     this.state = defaultState();
     this.state.started = true;
     narration.setEnabled(this.state.narrationOn);
+    ui.showGuideAsk((guided) => { this.state.guided = guided; guide.enabled = guided; this.openCreator(); }, (t) => narration.speak(t));
+  }
+  private openCreator() {
     // Espelho do Treinador: criação de personagem (menino/menina, nome, cabelo, roupa e cores)
     showCreator({
       initial: this.state.appearance, rivalName: this.state.rivalName,
@@ -173,6 +177,7 @@ export class Game {
     this.prevTile = { x: this.state.x, y: this.state.y + 1 };
     audio.playTrack(MAP_META[this.state.mapId]?.kind === 'city' || MAP_META[this.state.mapId]?.kind === 'league' ? 'town' : 'route');
     const cityW = CITIES.find(c => c.name === MAP_META[this.state.mapId]?.wild);
+    { const i = MAP_ORDER.indexOf(this.state.mapId); const nb = this.state.mapId === 'quarto' ? ['vila-aurora'] : [MAP_ORDER[i + 1], MAP_ORDER[i - 1]]; nb.forEach(id => { if (id && MAPS[id]) this.renderer.prebake(MAPS[id]); }); }
     ui.prewarmBattle(this.state.mapId, first?.id, cityW ? cityW.wild.concat(EXTRA_WILD[this.state.mapId] || []).map((w: { id: number }) => w.id) : [], this.state.appearance);
   }
   private tileAt(x: number, y: number): string { const map = MAPS[this.state.mapId]; return map.rows[y]?.[x] || '#'; }
@@ -326,9 +331,40 @@ export class Game {
   }
   private onCancel() { if (ui.isDialogOpen()) { ui.advanceDialog(); return; } if (ui.isMenuOpen()) { ui.hideMenu(); return; } if (this.inBattle) return; this.openMenu(); }
   private frontTile(): string { const dx = this.lastDir === 'left' ? -1 : this.lastDir === 'right' ? 1 : 0; const dy = this.lastDir === 'up' ? -1 : this.lastDir === 'down' ? 1 : 0; return this.tileAt(this.state.x + dx, this.state.y + dy); }
+  /** O que o A faz agora: falar com quem está à frente, entrar, ler a placa... (null se nada). */
+  private actionTarget(): { ch: string; label: string; x: number; y: number } | null {
+    const map = MAPS[this.state.mapId]; if (!map) return null;
+    const dx = this.lastDir === 'left' ? -1 : this.lastDir === 'right' ? 1 : 0; const dy = this.lastDir === 'up' ? -1 : this.lastDir === 'down' ? 1 : 0;
+    const tx = this.state.x + dx, ty = this.state.y + dy;
+    const at = (x: number, y: number) => map.rows[y]?.[x] || '#';
+    const LABEL: Record<string, string> = { L: 'Falar', C: 'Curar', G: 'Desafiar', E: 'Batalhar', S: 'Ler', H: 'Bater', P: 'Usar PC' };
+    const mk = (ch: string, x: number, y: number) => (LABEL[ch] ? { ch, label: LABEL[ch], x, y } : null);
+    if (this.state.mapId === 'quarto') return at(tx, ty) === 'P' ? mk('P', tx, ty) : null;
+    // pessoa na frente: a enfermeira, o professor e o líder ficam ao lado da porta (2 tiles à direita da letra)
+    if (this.npcs.some(n => n.x === tx && n.y === ty)) {
+      const b = at(tx - 2, ty); if (b === 'L' || b === 'C' || b === 'G') return mk(b, tx, ty);
+      if (at(tx, ty - 1) === 'E') return mk('E', tx, ty);
+    }
+    const f = at(tx, ty);
+    if (LABEL[f]) return mk(f, tx, ty);
+    // parede ou porta de um prédio
+    for (let by = ty; by <= ty + 1; by++) for (let bx = tx - 1; bx <= tx + 1; bx++) { const c = at(bx, by); if (c === 'H' || c === 'L' || c === 'C' || c === 'G') return mk(c, tx, ty); }
+    return null;
+  }
+  private lastActionKey = '';
+  /** Mostra no botão A (e um balão "!" no mundo) quando dá para fazer alguma coisa. */
+  private refreshActionHint() {
+    const t = (!this.moveTarget && !this.inBattle && !ui.isDialogOpen() && !ui.isMenuOpen() && this.state.started) ? this.actionTarget() : null;
+    const key = t ? `${t.label}@${t.x},${t.y}` : '';
+    if (key === this.lastActionKey) return;
+    this.lastActionKey = key;
+    ui.setActionHint(t ? t.label : null);
+    this.renderer.setActionMark(t ? { x: t.x, y: t.y } : null);
+  }
   private interact() {
     const mapId = this.state.mapId; const front = this.frontTile(); const here = this.tileAt(this.state.x, this.state.y);
-    const near = (t: string) => front === t || here === t;
+    const tgt = this.actionTarget()?.ch;
+    const near = (t: string) => tgt === t || front === t || here === t;
     if (mapId === 'quarto' && near('P')) { ui.showMenu('PC do Quarto', [{ label: '🪞 Espelho: trocar visual', hint: 'Mude seu treinador', onSelect: () => this.openMirror() }, { label: '📦 KiboCubo', hint: 'Guardar e retirar KiboMons', onSelect: () => this.openKiboCubo() }, { label: '🎒 Pegar itens do PC', hint: this.state.flags.pcItems ? 'Você já pegou' : 'Poção x2 e KiboOrbe x2, só uma vez', onSelect: () => { if (this.state.flags.pcItems) { toast('O PC está vazio. Você já pegou esses itens.'); return; } this.state.flags.pcItems = true; this.state.potions += 2; this.state.orbes += 2; toast('Você pegou no PC: Poção x2 e KiboOrbe x2!'); audio.confirm(); this.refreshHUD(); this.save(); } }, { label: 'Fechar', onSelect: () => undefined }]); return; }
     if (mapId === 'quarto') { ui.showDialog([PROFESSOR_LINES.mother, 'Mãe: "Seu pai deixou uma carta... brincadeira! Vai logo, o Professor está esperando!"'], 'Mãe', () => this.save()); return; }
     if (near('L')) { this.labInteract(); return; }
@@ -349,7 +385,7 @@ export class Game {
   private labInteract() {
     if (!this.state.starterChosen) {
       ui.showDialog([PROFESSOR_LINES.starter], 'Professor Cedro', () => {
-        ui.showStarterChoice({ onPick: (id) => this.pickStarter(id) });
+        ui.showStarterChoice({ onPick: (id) => this.pickStarter(id), narrate: (t) => this.narrate(t) });
       });
       this.narrate('Escolha seu parceiro: Folhinho, Brasinha ou Aguinho. Escolha com o coração!');
       return;
@@ -690,7 +726,7 @@ export class Game {
 
   // ---------- Menu / save / narração ----------
   private narrate(text: string) { if (this.state.narrationOn) narration.speak(text); }
-  private refreshHUD() { ui.renderHUD(this.state, { onMenu: () => this.openMenu(), onNarration: () => this.toggleNarration(), onGuided: () => { this.state.guided = !this.state.guided; toast(`Modo Guiado: ${this.state.guided ? 'ON' : 'OFF'}`); this.refreshHUD(); }, onSave: () => this.save(true) }); }
+  private refreshHUD() { guide.enabled = this.state.guided; ui.renderHUD(this.state, { onMenu: () => this.openMenu(), onHint: () => { const t = `Objetivo: ${this.currentQuestHint()}`; ui.showBanner(t); narration.speak(t); } }); }
   private toggleNarration() { this.state.narrationOn = !this.state.narrationOn; narration.setEnabled(this.state.narrationOn); toast(`Narração: ${this.state.narrationOn ? 'LIGADA' : 'DESLIGADA'}`); if (this.state.narrationOn) narration.speak('Narração ligada. Eu vou contar a sua jornada em voz alta!'); this.refreshHUD(); this.save(); }
   private save(showToast = false) { saveGame(this.state); if (showToast) toast('Jogo salvo!'); }
   private openMenu() {

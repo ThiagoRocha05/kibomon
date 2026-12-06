@@ -78,6 +78,14 @@ export class WorldRenderer {
   private static cloudCanvas: Layer | null = null;
   private static fogCanvas: Layer | null = null;
 
+  private actionMark: { x: number; y: number } | null = null;
+  setActionMark(m: { x: number; y: number } | null) { this.actionMark = m; }
+  /** Assa em tempo ocioso o mapa que vem a seguir, para a troca de mapa não engasgar. */
+  prebake(map: MapDef) {
+    const run = () => { try { const st = styleFor(map.id); bakeLuz(map, styledBiome(biomeFor(map.id), st), st); } catch { /* ignora */ } };
+    const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback;
+    if (idle) idle(run); else window.setTimeout(run, 200);
+  }
   private luz: { screen: LuzScreen; baked: LuzBaked } | null = null;
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -125,8 +133,9 @@ export class WorldRenderer {
     this.gBiome = grassBiome(this.biome, this.style);
     this.seed = map.id.length * 13 + 5;
     this.arrow.visible = false;
-    this.ground = bakeGround(map, this.biome, this.seed, this.style);
     try { this.luz = bakeLuz(map, this.biome, this.style); } catch (e) { console.warn('luz bake', e); this.luz = null; }
+    // o chão antigo só é pintado se o motor do Luzaria falhar
+    this.ground = this.luz ? (this.luz.baked.base as unknown as typeof this.ground) : bakeGround(map, this.biome, this.seed, this.style);
     this.voidColor = map.id === 'quarto' ? '#1a1424' : this.biome.treeDark;
     this.playerSheet = appearance || playerId !== null ? heroSheet(appearance ?? defaultAppearance(), 1) : null;
     this.followerUrl = followerId !== null ? worldSprite(followerId) : null;
@@ -475,6 +484,13 @@ export class WorldRenderer {
         const y = tipY - (rows.length - 1 - k) - 1;
         ctx.fillStyle = A; ctx.fillRect(cx + off, y, w, 1);
       });
+    }
+    // 5b) balão "!" sobre quem dá para falar ou o que dá para usar
+    if (this.actionMark && !this.backdropMode) {
+      const bx = Math.round((this.actionMark.x + 0.5) * TS - ox), by = Math.round(this.actionMark.y * TS - oy - 14 + Math.sin(this.clock * 5) * 1.5);
+      ctx.fillStyle = '#241a30'; ctx.fillRect(bx - 5, by - 6, 11, 11); ctx.fillRect(bx - 1, by + 5, 3, 2);
+      ctx.fillStyle = '#fff6e0'; ctx.fillRect(bx - 4, by - 5, 9, 9); ctx.fillRect(bx, by + 4, 1, 2);
+      ctx.fillStyle = '#e83a3a'; ctx.fillRect(bx, by - 4, 1, 5); ctx.fillRect(bx, by + 2, 1, 1);
     }
     // 6) partículas do bioma
     this.drawParticles(ox, oy, dt);
