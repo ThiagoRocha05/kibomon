@@ -866,3 +866,18 @@ body, button, input, .hp-balloon, .hp-balloon *, .battle-log, .action-btn, .capt
 @keyframes gd-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: .75; } }
 @keyframes gd-tap { 0%,100% { margin-top: 0; } 50% { margin-top: -8px; } }
 @media (prefers-reduced-motion: reduce) { .gd-ring, .gd-hand { animation: none; } }
+
+/* Sem botão em cima de botão: na batalha e no título o toque usa os botões da própria tela */
+body:has(#battle.show) #touch { display: none !important; }
+.title-wrap { max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+@media (max-height: 500px) {
+  .title-mascots, .title-sub, .title-foot, .title-region { display: none; }
+  .title-logo { font-size: 30px; }
+  .title-text { font-size: 13px; margin: 4px 0; }
+  .title-card .menu-item { padding-top: 8px; padding-bottom: 8px; }
+  .title-toggles { margin: 6px 0; }
+}
+body:has(#menu.show) #touch { display: none !important; }
+#menu { overflow-y: auto; align-items: safe center; -webkit-overflow-scrolling: touch; }
+@media (max-height: 500px) { .creator-card img.creator-preview { width: 72px; height: 72px; } .creator-ok { min-height: 46px; } }
+.creator-card .creator-nav { position: sticky; bottom: -14px; z-index: 3; padding: 10px 0 4px; background: inherit; }
