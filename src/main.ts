@@ -18,3 +18,6 @@ requestAnimationFrame(() => {
 if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
   document.getElementById('touch')?.classList.add('show');
 }
+
+// Segurar o dedo num botao nao abre menu de contexto nem seleciona
+document.addEventListener('contextmenu', (e) => { if ((e.target as HTMLElement)?.closest?.('button, #touch, canvas, .pk-btn, .menu-item')) e.preventDefault(); });
