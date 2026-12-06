@@ -194,6 +194,10 @@ export function quad(x: Ctx) {
   if (p.pattern === 'rosettes' && !back) for (const [dx, dy] of [[-2.4, -0.62], [0, -0.78], [2.4, -0.62]]) g.ellipse(16 + dx, hy + dy * hr, 0.8, 0.7, c.dark, { paint: true, tone: 2 });
   if (p.pattern === 'rosettes' && back) for (let i = 0; i < 4; i++) g.ellipse(16 + (i - 1.5) * 3, hy - 2 + (i % 2) * 2, 0.9, 0.9, c.dark, { paint: true, tone: 3 });
   if (back) {
+    // costas legíveis: sombra da nuca, braços nas laterais e tufos ao longo da espinha
+    g.ellipse(16, hy + hr * 0.78, hr * 0.78, 1.3, c.main, { paint: true, tone: 4 });
+    sym((s) => { g.group(); g.capsule(sx(s, bodyRX - 0.4), bodyY - bodyRY * 0.45, 1.5, sx(s, bodyRX + 0.9), bodyY + bodyRY * 0.45, 1.3, c.main); g.ellipse(sx(s, bodyRX + 0.9), bodyY + bodyRY * 0.55, 1.5, 1.4, c.sec, { paint: true, tone: 1 }); });
+    for (let i = 0; i < 3; i++) g.ellipse(16 + (i % 2 ? 1.6 : -1.6), bodyY - bodyRY * 0.4 + i * (bodyRY * 0.55), 1.2, 0.8, c.main, { paint: true, tone: 3 });
     if (has('leaf')) sprout(x, 16, hy - hr * 0.85, lerp(1, 1.5, st));
     if (has('flame')) flame(x, 16, hy - hr * 0.95, lerp(2.4, 3.2, st));
     if (has('gem')) { /* gema só na testa */ }
