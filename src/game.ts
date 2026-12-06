@@ -1,9 +1,10 @@
 // KiboMon: A Jornada dos Guardiões — lógica principal do jogo.
 import { WorldRenderer } from './engine/renderer';
-import { MAPS, isWalkable, isGrass, MAP_ORDER, ROUTE_INFO } from './world/maps';
+import { MAPS, isWalkable, isGrass, MAP_ORDER, ROUTE_INFO, MAP_META, exitGate, gymOfMap } from './world/maps';
 import { getMove, maxPP } from './data/moves';
-import { CITIES, GYMS, QUESTS, STORY_INTRO, PROFESSOR_LINES, ELITE_FOUR, CHAMPION, HIDDEN_TECHNIQUES, type GymDef } from './data/world';
-import { getKiboMon } from './data/kibomons';
+import { CITIES, GYMS, QUESTS, STORY_INTRO, PROFESSOR_LINES, ELITE_FOUR, ELITE_FOUR_2, CHAMPION, CHAMPION_2, HIDDEN_TECHNIQUES, badgeGoal, type GymDef } from './data/world';
+import { getKiboMon, DEX_SIZE } from './data/kibomons';
+import { EXTRA_WILD } from './world/encounters';
 import { describeAppearance } from './data/customization';
 import { makePartyMon, calcDamage, gainXp, movesFor, tryCapture, wildMonFor, trainerTeam, type PartyMon } from './battle/battle';
 import { ui, toast } from './ui/ui';
@@ -16,8 +17,6 @@ import { showCreator } from './ui/creator';
 import { puzzleUI } from './ui/puzzle';
 import { gymPuzzle, WORLD_PUZZLES } from './world/puzzles';
 
-const WILD_BY_MAP: Record<string, string> = { 'vila-aurora': 'Madureira — Rua Firmino Fragoso', 'rota-1': 'Madureira — Rua Firmino Fragoso', 'cidade-pedra': 'Cascadura — Cidade Pedra', 'cidade-cascata': 'Parque Madureira — Cidade Cascata', 'torre-ecos': 'Estação Madureira — Cidade Relâmpago', 'estrada-vitoria': 'Cidade do Pampa — Rio Grande do Sul (RS)', 'liga': 'Cidade do Pampa — Rio Grande do Sul (RS)' };
-const CITY_BY_MAP: Record<string, string> = { 'quarto': 'Madureira — Rua Firmino Fragoso', 'vila-aurora': 'Madureira — Rua Firmino Fragoso', 'rota-1': 'Floresta de Musgo do Parque Madureira', 'cidade-pedra': 'Cascadura — Cidade Pedra', 'cidade-cascata': 'Parque Madureira — Cidade Cascata', 'torre-ecos': 'Torre dos Ecos — Viaduto de Madureira', 'estrada-vitoria': 'Estrada do Portela — Estrada da Vitória', 'liga': 'Liga dos Campeões — Maracanã' };
 
 export class Game {
   state: GameState = defaultState();
@@ -41,7 +40,7 @@ export class Game {
     this.battlePP = {};
     for (const mv of movesFor(this.state.party[0])) this.battlePP[mv] = maxPP(mv);
   }
-  private battle: { enemy: PartyMon; enemyTeam: PartyMon[]; enemyIdx: number; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string } | null = null;
+  private battle: { enemy: PartyMon; enemyTeam: PartyMon[]; enemyIdx: number; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; league?: 1 | 2; isChampion?: boolean; isRival?: boolean; log: string } | null = null;
   /** Aviso de parceiro fraco: só uma vez por batalha. */
   private battleWeakWarned = false;
 
@@ -83,9 +82,22 @@ export class Game {
   };
 
   private guidedTarget(): { x: number; y: number } {
-    if (!this.state.starterChosen) return { x: 10, y: 1 };
-    if (this.state.badges.length < 8) return { x: 9, y: 13 };
-    return { x: 9, y: 0 };
+    const s = this.state; const map = MAPS[s.mapId]; const meta = MAP_META[s.mapId];
+    if (!s.starterChosen) return { x: 10, y: 1 };
+    if (!map) return { x: 9, y: 13 };
+    const find = (ch: string, fromBottom = false): { x: number; y: number } | null => {
+      const ys = [...Array(map.h).keys()]; if (fromBottom) ys.reverse();
+      for (const y of ys) { const x = map.rows[y]?.indexOf(ch); if (x !== undefined && x >= 0) return { x, y }; }
+      return null;
+    };
+    const inFront = (p: { x: number; y: number }) => ({ x: p.x, y: Math.min(map.h - 2, p.y + 1) });
+    // cidade com ginásio ainda não vencido: aponta para a porta do ginásio
+    if (meta?.gym && !s.badges.includes(meta.gym)) { const g = find('G'); if (g) return inFront(g); }
+    // mapa de Liga: aponta para o portão da Liga enquanto o campeão daquela região não foi vencido
+    if (s.mapId === 'liga' && s.badges.length >= 8 && !s.flags.champion) { const g = find('G'); if (g) return inFront(g); }
+    if (s.mapId === 'liga-suprema' && s.badges.length >= 16 && !s.flags.champion2) { const g = find('G'); if (g) return inFront(g); }
+    const d = find('D', true); // porta de baixo: segue a viagem
+    return d || { x: 9, y: 13 };
   }
 
   // ---------- Título / intro ----------
@@ -102,6 +114,7 @@ export class Game {
   }
   private afterLoad() {
     this.state.started = true; narration.setEnabled(this.state.narrationOn); audio.setVolume(this.state.volume);
+    { const i = MAP_ORDER.indexOf(this.state.mapId); for (let k = 0; k <= i; k++) this.state.flags[`v_${MAP_ORDER[k]}`] = true; }
     this.loadCurrentMap(); this.refreshHUD(); toast('Aventura carregada. Boa jornada!');
     if (this.state.guided) ui.showBanner(`Objetivo: ${this.currentQuestHint()}`);
   }
@@ -132,7 +145,8 @@ export class Game {
   // ---------- Mapa ----------
   private loadCurrentMap() {
     const map = MAPS[this.state.mapId] || MAPS['vila-aurora'];
-    this.state.currentCity = CITY_BY_MAP[this.state.mapId] || map.name;
+    this.state.currentCity = MAP_META[this.state.mapId]?.label || map.name;
+    this.state.flags[`v_${this.state.mapId}`] = true;
     const npcs: { x: number; y: number; color: string; label: string }[] = [];
     map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 1, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 1, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 1, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
     this.npcs = npcs.map(n => ({ x: n.x, y: n.y }));
@@ -142,7 +156,7 @@ export class Game {
     this.fx = this.state.x; this.fy = this.state.y;
     this.ffx = this.state.x; this.ffy = this.state.y + 1;
     this.prevTile = { x: this.state.x, y: this.state.y + 1 };
-    audio.playTrack(this.state.mapId.includes('cidade') || this.state.mapId === 'vila-aurora' ? 'town' : 'route');
+    audio.playTrack(MAP_META[this.state.mapId]?.kind === 'city' || MAP_META[this.state.mapId]?.kind === 'league' ? 'town' : 'route');
   }
   private tileAt(x: number, y: number): string { const map = MAPS[this.state.mapId]; return map.rows[y]?.[x] || '#'; }
   /**
@@ -169,6 +183,8 @@ export class Game {
     const ch = this.tileAt(tx, ty);
     if (!isWalkable(ch)) return; // parede: fica parado, virado para o lado
     if (this.npcs.some(n => n.x === tx && n.y === ty)) return; // NPC: não atravessa ninguém
+    // trava por insígnia: a porta sul de cada cidade só abre com a insígnia dela
+    if (ch === 'D' && d === 'down') { const g = this.gateMessage(); if (g) { ui.showDialog([g], 'Guarda'); return; } }
     // Professor bloqueia a saída antes do inicial
     if (this.state.mapId === 'vila-aurora' && ch === 'D' && !this.state.starterChosen) { this.professorStops(); return; }
     this.moveTarget = { x: tx, y: ty };
@@ -217,9 +233,10 @@ export class Game {
     else next = 'vila-aurora';
     const map = MAPS[next];
     this.state.mapId = next;
-    this.state.y = goingSouth ? 1 : map.h - 2; this.state.x = Math.floor(map.w / 2);
-    this.loadCurrentMap(); this.refreshHUD(); this.save();
-    const city = CITIES.find(c => c.id === next) || CITIES.find(c => c.name === CITY_BY_MAP[next]);
+    const sp = this.safeSpawn(map, Math.floor(map.w / 2), goingSouth ? 1 : map.h - 2);
+    this.state.x = sp.x; this.state.y = sp.y;
+    this.loadCurrentMap(); this.syncQuests(); this.refreshHUD(); this.save();
+    const city = MAP_META[next]?.kind === 'city' ? CITIES.find(c => c.id === next) : undefined;
     const msg = `Você chegou a ${this.state.currentCity}! ${city?.desc || ''}`;
     // Banner verde de rota (referência 1): de onde você veio, para onde você vai.
     ui.showRouteBanner(ROUTE_INFO[prevId]?.from || prevId, ROUTE_INFO[next]?.to || this.state.currentCity, goingSouth ? 'down' : 'up');
@@ -229,11 +246,51 @@ export class Game {
     if (this.state.guided) ui.showBanner(`Objetivo: ${this.currentQuestHint()}`);
   }
   private currentQuestHint(): string {
-    if (!this.state.starterChosen) return 'Vá ao Laboratório do Professor Cedro, em Madureira';
-    if (!this.state.rivalBeaten) return 'Vença seu Rival no laboratório';
-    if (this.state.badges.length < 8) return `Siga para o Norte até a próxima cidade. Insígnias: ${this.state.badges.length}/8`;
-    if (!this.state.flags.champion) return 'Atravesse a Estrada da Vitória até a Liga dos Campeões';
-    return 'Pós-jogo: busque os KiboMons Míticos #151 e #152!';
+    const s = this.state;
+    if (!s.starterChosen) return 'Vá ao Laboratório do Professor Cedro, em Madureira';
+    if (!s.rivalBeaten) return 'Vença seu Rival no laboratório';
+    if (!s.flags.champion) {
+      if (s.badges.length < 8) return `Siga pela porta de baixo até a próxima cidade. Insígnias: ${s.badges.length}/8`;
+      return 'Atravesse a Estrada da Vitória até a Liga dos Campeões e vença o Campeão';
+    }
+    if (!s.flags.champion2) {
+      if (s.badges.length < 16) return `Segunda Jornada: siga para o Sul pela Estrada Federal. Insígnias: ${s.badges.length}/16`;
+      return 'Siga a Estrada Suprema até a Liga Suprema, no Pão de Açúcar';
+    }
+    return 'Pós-jogo: busque os KiboMons Míticos #151, #152 e #251!';
+  }
+  /** Mensagem do guarda se a porta sul do mapa atual ainda está trancada, ou null se pode passar. */
+  private gateMessage(): string | null {
+    const g = exitGate(this.state.mapId);
+    if (g.flag && !this.state.flags[g.flag.flag]) return g.flag.msg;
+    if (g.badges && this.state.badges.length < g.badges) return `Guarda: "Só passa quem tem ${g.badges} insígnias. Você tem ${this.state.badges.length}. Enfrente o líder do ginásio da cidade!"`;
+    return null;
+  }
+  /** Tile andável mais próximo de (x, y), fora de NPC, para nascer no mapa sem ficar preso. */
+  private safeSpawn(map: { w: number; h: number; rows: string[] }, x0: number, y0: number): { x: number; y: number } {
+    const npcTiles = new Set<string>();
+    map.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === 'L' || ch === 'C' || ch === 'G') npcTiles.add(`${x + 1},${y}`); }));
+    for (let r = 0; r < Math.max(map.w, map.h); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = x0 + dx, y = y0 + dy; const ch = map.rows[y]?.[x];
+      if (ch && ch !== 'D' && isWalkable(ch) && !npcTiles.has(`${x},${y}`)) return { x, y };
+    }
+    return { x: x0, y: y0 };
+  }
+  /** Conclui sozinhas as missões que o próprio jogo consegue acompanhar. */
+  private syncQuests() {
+    const s = this.state; const done = (id: string) => s.questsDone.includes(id);
+    const finish = (id: string) => { if (done(id)) return; s.questsDone.push(id); const q = QUESTS.find(x => x.id === id); if (q) toast(`Missão concluída: ${q.title}`); };
+    if (s.badges.length >= 8) finish('q5');
+    if (s.flags.champion) finish('q8');
+    if (s.flags[`v_estrada-federal`]) finish('q41');
+    if (s.badges.length >= 16) finish('q42');
+    if (s.flags.champion2) finish('q43');
+    const caught = new Set(s.caught);
+    if (caught.size >= 100) finish('q39');
+    if (caught.size >= 200) finish('q44');
+    if (Array.from({ length: 152 }, (_, i) => i + 1).every(i => caught.has(i))) finish('q40');
+    if (caught.size >= DEX_SIZE) finish('q45');
   }
 
   // ---------- Interação ----------
@@ -253,6 +310,7 @@ export class Game {
     if (mapId === 'quarto') { ui.showDialog([PROFESSOR_LINES.mother, 'Mãe: "Seu pai deixou uma carta... brincadeira! Vai logo, o Professor está esperando!"'], 'Mãe', () => this.save()); return; }
     if (near('L')) { this.labInteract(); return; }
     if (near('C')) { this.healAtCenter(); return; }
+    if (near('G') && (mapId === 'liga' || mapId === 'liga-suprema')) { this.startLeague(mapId === 'liga' ? 1 : 2); return; }
     if (near('G')) { this.gymInteract(); return; }
     if (near('E')) { this.eclipseBattle(); return; }
     // Placa de rota (referências 1 e 2): ler a placa mostra para onde vai a rota.
@@ -273,7 +331,7 @@ export class Game {
       this.narrate('Escolha seu parceiro: Folhinho, Brasinha ou Aguinho. Escolha com o coração!');
       return;
     }
-    ui.showDialog(['Professor Cedro: "Cuide bem do seu parceiro. E lembre: um bom treinador nunca desiste!"', 'Professor Cedro: "A KiboDex registra todos os KiboMons que você encontrar. Complete as 152 entradas!"'], 'Professor Cedro');
+    ui.showDialog(['Professor Cedro: "Cuide bem do seu parceiro. E lembre: um bom treinador nunca desiste!"', 'Professor Cedro: "A KiboDex registra todos os KiboMons que você encontrar. Complete todas as entradas!"'], 'Professor Cedro');
   }
   private pickStarter(id: number) {
     const mon = makePartyMon(id, 5);
@@ -299,7 +357,9 @@ export class Game {
     this.refreshHUD();
   }
   private gymInteract() {
-    const gym = GYMS[this.state.badges.length] || GYMS[GYMS.length - 1];
+    const gid = gymOfMap(this.state.mapId);
+    const gym = GYMS.find(g => g.id === gid);
+    if (!gym) { ui.showDialog(['As portas estão fechadas. Não há ginásio aqui.'], '—'); return; }
     if (this.state.badges.includes(gym.id)) { ui.showDialog([`${gym.leader}: "Você já venceu aqui. Sua insígnia brilha como o sol!"`], gym.leader); return; }
     if (this.state.party.length && this.state.party[0].level < gym.team[0].level - 4) {
       toast(`Seu parceiro está fraco para este ginásio (Nv.${gym.team[0].level}). Treine na grama alta antes!`);
@@ -335,12 +395,12 @@ export class Game {
 
   // ---------- Batalha ----------
   private startWildBattle() {
-    const city = CITIES.find(c => c.name === WILD_BY_MAP[this.state.mapId]) || CITIES[0];
-    const enemy = wildMonFor(city.wild);
+    const city = CITIES.find(c => c.name === MAP_META[this.state.mapId]?.wild) || CITIES[0];
+    const enemy = wildMonFor(city.wild.concat(EXTRA_WILD[this.state.mapId] || []));
     if (!this.state.seen.includes(enemy.id)) this.state.seen.push(enemy.id);
     this.startBattle({ enemy, enemyName: 'KiboMon selvagem', isWild: true, isTrainer: false, log: `Um ${getKiboMon(enemy.id).name} selvagem apareceu!` });
   }
-  private startBattle(b: { enemy: PartyMon; enemyTeam?: PartyMon[]; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; isChampion?: boolean; isRival?: boolean; log: string }) {
+  private startBattle(b: { enemy: PartyMon; enemyTeam?: PartyMon[]; enemyName: string; isWild: boolean; isTrainer: boolean; gymId?: number; intermediateGymId?: number; eliteIdx?: number; league?: 1 | 2; isChampion?: boolean; isRival?: boolean; log: string }) {
     if (!this.state.party[0]) return;
     this.inBattle = true; this.battleLocked = false;
     this.battleWeakWarned = false;
@@ -548,14 +608,22 @@ export class Game {
     window.setTimeout(() => {
       if (b.isRival) { this.state.rivalBeaten = true; this.state.questsDone.push('q3'); narration.speakBattle('Você venceu seu Rival! Que batalha incrível!', 'final'); ui.showDialog([`${this.state.rivalName}: "Argh! Você teve sorte dessa vez... Mas eu vou treinar e te vencer na Liga!"`, 'Professor Cedro: "Parabéns! Agora o mundo é seu. Vá para a Floresta de Musgo e siga para a Cidade Pedra!"'], this.state.rivalName, () => this.endBattle(true)); }
       else if (b.gymId) { const gym = GYMS.find(g => g.id === b.gymId)!; this.state.badges.push(gym.id); audio.badge(); narration.speakBattle(`Você conquistou a ${gym.badge}!`, 'final'); ui.showDialog([`${gym.leader}: "Incrível! Você merece a ${gym.badge}!"`, `Você recebeu a ${gym.badge}! ${gym.badgeDesc}`, `Técnica Oculta liberada: ${gym.hm}!`], gym.leader, () => this.endBattle(true)); }
-      else if (b.eliteIdx !== undefined) { this.state.flags[`elite${b.eliteIdx}`] = true; this.endBattle(true); if (b.eliteIdx === 3) this.championBattle(); }
-      else if (b.isChampion) { this.state.flags.champion = true; audio.badge(); narration.speakBattle('Você é o novo Campeão de KiboMon!', 'final'); ui.showDialog([`${CHAMPION.name}: "Impossível... você é o novo Campeão da Liga, no Maracanã!"`, 'Você é o CAMPEÃO DE KIBOMON! O Hall da Fama agora tem o seu nome! Pós-jogo liberado: busque os Míticos #151 e #152!'], 'Liga dos Campeões', () => this.endBattle(true)); }
+      else if (b.eliteIdx !== undefined) { this.state.flags[b.league === 2 ? `e2_${b.eliteIdx}` : `elite${b.eliteIdx}`] = true; this.endBattle(true); if (b.eliteIdx === 3) this.championBattle(b.league === 2 ? 2 : 1); }
+      else if (b.isChampion) {
+        if (b.league === 2) {
+          this.state.flags.champion2 = true; audio.badge(); narration.speakBattle('Você é o Campeão Supremo de KiboMon!', 'final');
+          ui.showDialog([`${CHAMPION_2.name}: "Eu ouvi a montanha inteira torcer por você. Você é o novo Campeão Supremo!"`, 'Você é o CAMPEÃO SUPREMO! Os lendários da Região 2 agora aparecem para você: abra o menu e escolha Buscar Míticos.'], 'Liga Suprema', () => { this.syncQuests(); this.endBattle(true); });
+        } else {
+          this.state.flags.champion = true; audio.badge(); narration.speakBattle('Você é o novo Campeão de KiboMon!', 'final');
+          ui.showDialog([`${CHAMPION.name}: "Impossível... você é o novo Campeão da Liga, no Maracanã!"`, 'Você é o CAMPEÃO DE KIBOMON! O Hall da Fama agora tem o seu nome! A Estrada Federal para o Norte se abriu: a Segunda Jornada espera por você. Pós-jogo liberado: Míticos #151 e #152!'], 'Liga dos Campeões', () => { this.syncQuests(); this.endBattle(true); });
+        }
+      }
       else if (b.enemyName.includes('Eclipse')) { this.state.flags.eclipseBeaten = true; this.state.questsDone.push('q6'); this.state.flags.flute = true; toast('Você ganhou a Flauta Mágica!'); this.endBattle(true); }
       else this.endBattle(true);
       this.refreshHUD(); this.save();
     }, 1200);
   }
-  private championBattle() { const team = trainerTeam(CHAMPION.team); this.startBattle({ enemy: team[0], enemyTeam: team, enemyName: CHAMPION.name, isWild: false, isTrainer: true, isChampion: true, log: `A batalha final! ${CHAMPION.name} envia seu parceiro!` }); }
+  private championBattle(league: 1 | 2 = 1) { const C = league === 2 ? CHAMPION_2 : CHAMPION; const team = trainerTeam(C.team); this.startBattle({ enemy: team[0], enemyTeam: team, enemyName: C.name, isWild: false, isTrainer: true, isChampion: true, league, log: `A batalha final! ${C.name} envia ${getKiboMon(team[0].id).name}!` }); }
   private loseBattle() {
     if (!this.battle) return;
     this.battleLocked = true;
@@ -607,16 +675,17 @@ export class Game {
     // segundo nível; Liga e Míticos só aparecem quando fazem sentido.
     const state = this.state;
     const items: { label: string; hint: string; onSelect: () => void }[] = [
-      { label: '📖 KiboDex', hint: `${state.caught.length}/152 • ${state.seen.length} vistos`, onSelect: () => ui.showKiboDex(state) },
+      { label: '📖 KiboDex', hint: `${state.caught.length}/${DEX_SIZE} • ${state.seen.length} vistos`, onSelect: () => ui.showKiboDex(state) },
       { label: '🎒 Equipe', hint: `${state.party.length}/6 • 🧪 x${state.potions} • 🔮 x${state.orbes}`, onSelect: () => this.showParty() },
       { label: '📦 KiboCubo', hint: `${state.box.length}/36 guardados`, onSelect: () => this.openKiboCubo() },
-      { label: '🧩 Quests', hint: `${state.questsDone.length}/${QUESTS.length} missões • 🏅 ${state.badges.length}/8`, onSelect: () => this.showQuests() },
+      { label: '🧩 Quests', hint: `${state.questsDone.length}/${QUESTS.length} missões • 🏅 ${state.badges.length}/${badgeGoal(state.flags)}`, onSelect: () => this.showQuests() },
       { label: '🌍 Viajar', hint: 'Voar para as cidades', onSelect: () => this.showTravel() },
       { label: '💾 Salvar', hint: 'Salvar agora', onSelect: () => this.save(true) },
       { label: '⚙️ Opções', hint: 'Som, voz, guia e save', onSelect: () => this.openOptions() },
     ];
-    if (state.badges.length >= 8 && !state.flags.champion) items.splice(5, 0, { label: '👑 Liga dos Campeões', hint: 'Elite dos 4 e o Campeão', onSelect: () => this.startLeague() });
-    if (state.flags.champion) items.splice(5, 0, { label: '✨ Buscar Míticos', hint: '#151 e #152', onSelect: () => this.mythicalHunt() });
+    if (state.badges.length >= 8 && !state.flags.champion) items.splice(5, 0, { label: '👑 Liga dos Campeões', hint: 'Elite dos 4 e o Campeão', onSelect: () => this.startLeague(1) });
+    if (state.flags.champion && state.badges.length >= 16 && !state.flags.champion2) items.splice(5, 0, { label: '🏔️ Liga Suprema', hint: 'Elite dos 4 e a Campeã Dandara', onSelect: () => this.startLeague(2) });
+    if (state.flags.champion) items.splice(5, 0, { label: '✨ Buscar Míticos', hint: state.flags.champion2 ? 'Míticos e lendários' : '#151 e #152', onSelect: () => this.mythicalHunt() });
     ui.showMenu('Menu', items);
   }
   /** Segundo nível do menu: som, voz, guia, exportar/importar save e título. */
@@ -698,25 +767,39 @@ export class Game {
   }
   private showTravel() {
     if (this.state.badges.length < 4) { toast('Voar libera com 4 insígnias. Continue sua jornada!'); return; }
-    const items = MAP_ORDER.map(id => ({ label: MAPS[id].name, hint: 'Voar até aqui', onSelect: () => { this.state.mapId = id; const m = MAPS[id]; this.state.x = Math.floor(m.w / 2); this.state.y = Math.floor(m.h / 2); this.loadCurrentMap(); this.refreshHUD(); toast(`Você voou até ${m.name}!`); } }));
+    const places = MAP_ORDER.filter(id => this.state.flags[`v_${id}`] && (MAP_META[id]?.kind === 'city' || MAP_META[id]?.kind === 'league'));
+    const items = places.map(id => ({ label: MAPS[id].name, hint: MAP_META[id]?.region === 2 ? 'Região 2 • Voar até aqui' : 'Voar até aqui', onSelect: () => {
+      const m = MAPS[id]; this.state.mapId = id; const sp = this.safeSpawn(m, 9, Math.floor(m.h / 2)); this.state.x = sp.x; this.state.y = sp.y;
+      this.loadCurrentMap(); this.refreshHUD(); toast(`Você voou até ${m.name}!`);
+    } }));
     ui.showMenu('Viajar — Voar', items);
   }
-  private startLeague() {
-    if (this.state.badges.length < 8) { toast(`Você precisa das 8 insígnias para a Liga. Você tem ${this.state.badges.length}/8.`); return; }
-    if (this.state.flags.champion) { toast('Você já é o Campeão! Aproveite o pós-jogo.'); return; }
-    const elite = ELITE_FOUR[Number(Object.keys(this.state.flags).filter(k => k.startsWith('elite')).length) || 0] || ELITE_FOUR[0];
-    const idx = ELITE_FOUR.indexOf(elite);
+  private startLeague(region: 1 | 2 = 1) {
+    const need = region === 2 ? 16 : 8;
+    if (this.state.badges.length < need) { toast(`Você precisa das ${need} insígnias para a ${region === 2 ? 'Liga Suprema' : 'Liga'}. Você tem ${this.state.badges.length}/${need}.`); return; }
+    if (region === 2 && !this.state.flags.champion) { toast('Vença o Campeão do Maracanã antes de desafiar a Liga Suprema.'); return; }
+    if (this.state.flags[region === 2 ? 'champion2' : 'champion']) { toast(region === 2 ? 'Você já é o Campeão Supremo! Aproveite o pós-jogo.' : 'Você já é o Campeão! Aproveite o pós-jogo.'); return; }
+    const E = region === 2 ? ELITE_FOUR_2 : ELITE_FOUR; const prefix = region === 2 ? 'e2_' : 'elite';
+    const beaten = Object.keys(this.state.flags).filter(k => k.startsWith(prefix) && this.state.flags[k]).length;
+    const idx = Math.min(3, beaten); const elite = E[idx];
     ui.showDialog([`Elite dos 4 — ${elite.name} (${elite.type})`, 'Elite: "Só os mais fortes chegam até aqui. Mostre sua força!"'], elite.name, () => {
       const team = trainerTeam(elite.team);
-      this.startBattle({ enemy: team[0], enemyTeam: team, enemyName: `${elite.name} — Elite dos 4`, isWild: false, isTrainer: true, eliteIdx: idx, log: `A Elite dos 4! ${elite.name} envia ${getKiboMon(elite.team[0].id).name}!` });
+      this.startBattle({ enemy: team[0], enemyTeam: team, enemyName: `${elite.name} — Elite dos 4`, isWild: false, isTrainer: true, eliteIdx: idx, league: region, log: `A Elite dos 4! ${elite.name} envia ${getKiboMon(elite.team[0].id).name}!` });
     });
   }
   private mythicalHunt() {
     if (!this.state.flags.champion) { toast('Os Míticos só aparecem no pós-jogo, depois de vencer a Liga.'); return; }
-    ui.showMenu('Buscar Míticos', [
-      { label: '🌸 Auralux #151 — Jardim Secreto', hint: 'Aparece para quem faz o bem', onSelect: () => { const e = makePartyMon(151, 50); this.startBattle({ enemy: e, enemyName: 'Auralux Mítico', isWild: true, isTrainer: false, log: 'Uma luz rosa ilumina o jardim... Auralux apareceu!' }); } },
-      { label: '🌙 Sombraluna #152 — Noite Eterna', hint: 'Guardiã dos sonhos', onSelect: () => { const e = makePartyMon(152, 50); this.startBattle({ enemy: e, enemyName: 'Sombraluna Mítica', isWild: true, isTrainer: false, log: 'A noite ficou roxa... Sombraluna apareceu!' }); } },
-    ]);
+    const hunt = (id: number, level: number, label: string, log: string) => () => { this.startBattle({ enemy: makePartyMon(id, level), enemyName: label, isWild: true, isTrainer: false, log }); if (!this.state.seen.includes(id)) this.state.seen.push(id); };
+    const items: { label: string; hint: string; onSelect: () => void }[] = [
+      { label: '🌸 Auralux #151 — Jardim Secreto', hint: 'Aparece para quem faz o bem', onSelect: hunt(151, 50, 'Auralux Mítico', 'Uma luz rosa ilumina o jardim... Auralux apareceu!') },
+      { label: '🌙 Sombraluna #152 — Noite Eterna', hint: 'Guardiã dos sonhos', onSelect: hunt(152, 50, 'Sombraluna Mítica', 'A noite ficou roxa... Sombraluna apareceu!') },
+      { label: '❄️ Guardiões da Região 1 #144 #145 #146 #150', hint: 'Lendários do Brasil antigo', onSelect: () => ui.showMenu('Guardiões da Região 1', [144, 145, 146, 150].map(id => ({ label: `#${id} ${getKiboMon(id).name}`, hint: `Tipo ${getKiboMon(id).types.join(' / ')} • Nv.60`, onSelect: hunt(id, 60, `${getKiboMon(id).name} Lendário`, `${getKiboMon(id).name} apareceu diante de você!`) }))) },
+    ];
+    if (this.state.flags.champion2) {
+      items.push({ label: '🌟 Lendários da Região 2 #245 #246 #247', hint: 'Folclore vivo do Brasil • Nv.70', onSelect: () => ui.showMenu('Lendários da Região 2', [245, 246, 247].map(id => ({ label: `#${id} ${getKiboMon(id).name}`, hint: `Tipo ${getKiboMon(id).types.join(' / ')} • Nv.70`, onSelect: hunt(id, 70, `${getKiboMon(id).name} Lendário`, `${getKiboMon(id).name} surgiu entre a névoa!`) }))) });
+      items.push({ label: '✨ Cruzeiro #251 — Céu do Sul', hint: 'O Mítico da Segunda Jornada • Nv.75', onSelect: hunt(251, 75, 'Cruzeiro Mítico', 'Cinco estrelas brilharam sobre o morro... Cruzeiro apareceu!') });
+    }
+    ui.showMenu('Buscar Míticos', items);
   }
   private importSaveFlow() {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';

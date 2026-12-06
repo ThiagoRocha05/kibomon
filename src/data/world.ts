@@ -110,3 +110,52 @@ export const PROFESSOR_LINES = {
   kiboCubo: 'Professor Cedro: "Lembra: a KiboOrbe captura, o KiboCubo guarda! Quando sua equipe de 6 estiver cheia, o parceiro novo vai direto para o KiboCubo. Você abre ele no Centro Kibo ou no PC do seu quarto!"',
   nurse: 'Enfermeira Kibo: "Aqui no Centro Kibo a gente cura seus parceiros com muito carinho. E se a equipe estiver cheia, seus novos amigos esperam no KiboCubo, bem seguros!"',
 };
+
+// ============================================================================
+// REGIÃO 2 — a Segunda Jornada: do Norte ao Sul, passando pelas lendas do Brasil.
+// Libera depois que você vence o Campeão do Maracanã. 8 ginásios novos (insígnias 9 a 16),
+// Elite dos 4 e Campeã da Liga Suprema no Pão de Açúcar. Criaturas #153 a #251.
+// ============================================================================
+import { kid } from './kibomons2';
+const wild = (...l: [string, number, number][]) => l.map(([n, min, max]) => ({ id: kid(n), min, max }));
+
+CITIES.push(
+  { id: 'cidade-amazonia', name: 'Floresta Verde — Amazônia (AM)', desc: 'Uma cidade sobre palafitas, entre rios largos e árvores gigantes, onde o ar tem cheiro de chuva e fruta madura.', hint: 'O ginásio de Inseto fica na copa das árvores. Leve repelente de coragem.', wild: wild(['Mataclo', 46, 50], ['Vagalumim', 46, 50], ['Tucanito', 47, 51]) },
+  { id: 'cidade-nuvens', name: 'Cidade das Nuvens — Brasília (DF)', desc: 'Uma cidade de linhas retas e céu enorme, onde as nuvens parecem passar baixinho sobre as torres.', hint: 'O líder de Voador prefere batalhar com vento forte.', wild: wild(['Nimbinho', 50, 54], ['Rajadinha', 50, 54], ['Mirinho', 51, 55]) },
+  { id: 'cidade-pantanal', name: 'Pantanal Dourado — Mato Grosso do Sul (MS)', desc: 'Planícies alagadas cheias de aves, jacarés e silêncio, com um pôr do sol que parece incêndio manso.', hint: 'A líder de Normal é mais forte do que parece. Muito mais.', wild: wild(['Jacarezinho', 54, 58], ['Onçalinha', 54, 58], ['Preguicinha', 55, 59]) },
+  { id: 'cidade-lendas', name: 'Cidade das Lendas — Paraty (RJ)', desc: 'Ruas de pedra, casarões antigos e histórias de assombração que ficam mais verdadeiras depois das nove da noite.', hint: 'A líder de Fantasma conta histórias antes de lutar. Escute com atenção.', wild: wild(['Candeim', 58, 62], ['Lobisinho', 58, 62], ['Boitatinha', 59, 63], ['Curupirinha', 59, 63]) },
+  { id: 'cidade-capoeira', name: 'Cidade da Capoeira — Salvador (BA)', desc: 'Ladeiras coloridas, tambores na esquina e uma roda de capoeira que nunca para.', hint: 'O Mestre de Lutador só luta depois de entrar na roda. Faça o puzzle!', wild: wild(['Gingado', 60, 64], ['Berimbinho', 60, 64], ['Axezinho', 61, 65], ['Coralito', 61, 65]) },
+  { id: 'cidade-aco', name: 'Cidade do Aço — Volta Redonda (RJ)', desc: 'Chaminés, trilhos e guindastes de uma cidade que nasceu da forja e ainda cheira a ferro quente.', hint: 'O Capitão do Aço não aceita dobrar. Cuidado com o Fogo e a Terra.', wild: wild(['Rebitinho', 62, 66], ['Engrenim', 62, 66], ['Farolim', 63, 67], ['Soldadim', 63, 67]) },
+  { id: 'cidade-neblina', name: 'Neblina — Campos do Jordão (SP)', desc: 'Pinheiros, lareira e uma neblina tão baixa que você anda de mãos dadas com o frio.', hint: 'Frida Geada vence quem pisa de pressa. Leve algo quente.', wild: wild(['Geadinha', 64, 68], ['Cristalim', 64, 68], ['Pinheirinho', 65, 69], ['Flocim', 65, 69]) },
+  { id: 'cidade-cataratas', name: 'Cidade das Cataratas — Foz do Iguaçu (PR)', desc: 'O estrondo das quedas d’água se ouve de longe, e a névoa pinta arco-íris em plena tarde.', hint: 'Última insígnia. Depois, a Estrada Suprema até o Pão de Açúcar.', wild: wild(['Quedinha', 66, 70], ['Serpentim', 66, 70], ['Tuiuzinho', 67, 71], ['Tamanduim', 67, 71]) },
+);
+
+GYMS.push(
+  { id: 9, city: 'Floresta Verde — Amazônia (AM)', leader: 'Dona Mata', type: 'Inseto', badge: 'Insígnia Copa', badgeDesc: 'A mata inteira reconhece você.', hm: 'Cortar II', team: [{ id: kid('Matabrax'), level: 50 }, { id: kid('Vagalumão'), level: 52 }], puzzle: 'Acenda os vagalumes na ordem certa para abrir a ponte de cipó.', leaderQuote: 'A floresta é minha casa. Respeite as visitas e vai ser bem-vindo.' },
+  { id: 10, city: 'Cidade das Nuvens — Brasília (DF)', leader: 'Aviador Cirrus', type: 'Voador', badge: 'Insígnia Planalto', badgeDesc: 'Vento a favor, sempre.', hm: 'Voar III', team: [{ id: kid('Nimbus'), level: 53 }, { id: kid('Arapão'), level: 55 }], puzzle: 'Siga as correntes de vento memorizando os pares de símbolos.', leaderQuote: 'Quem voa não olha para trás. Vamos ver se você aguenta a altura!' },
+  { id: 11, city: 'Pantanal Dourado — Mato Grosso do Sul (MS)', leader: 'Dona Pantaneira', type: 'Normal', badge: 'Insígnia Pantanal', badgeDesc: 'Calma por fora, força por dentro.', hm: 'Surfar III', team: [{ id: kid('Onçarão'), level: 56 }, { id: kid('Preguiçoso'), level: 58 }], puzzle: 'Atravesse o pântano pisando só nas pedras seguras.', leaderQuote: 'Normal é o tipo que ninguém leva a sério. E é por isso que ele vence.' },
+  { id: 12, city: 'Cidade das Lendas — Paraty (RJ)', leader: 'Mãe Assombra', type: 'Fantasma', badge: 'Insígnia Lenda', badgeDesc: 'As histórias contam sobre você agora.', hm: 'Iluminar III', team: [{ id: kid('Candeão'), level: 58 }, { id: kid('Lobisomão'), level: 60 }], puzzle: 'Memorize o corredor das lamparinas e atravesse sem acordar o casarão.', leaderQuote: 'Eu conto uma história de arrepiar. Depois a gente luta. Combinado?' },
+  { id: 13, city: 'Cidade da Capoeira — Salvador (BA)', leader: 'Mestre Berimbau', type: 'Lutador', badge: 'Insígnia Roda', badgeDesc: 'Você entrou na roda e saiu mestre.', hm: 'Empurrar II', team: [{ id: kid('Gingadão'), level: 60 }, { id: kid('Berimbão'), level: 62 }], puzzle: 'Repita o toque do berimbau na ordem certa.', leaderQuote: 'Capoeira é jogo, é luta e é dança. Entre na roda, camarada!' },
+  { id: 14, city: 'Cidade do Aço — Volta Redonda (RJ)', leader: 'Capitão Forja', type: 'Metálico', badge: 'Insígnia Aço', badgeDesc: 'Forjada no fogo, dura como o aço.', hm: 'Cortar III', team: [{ id: kid('Rebitão'), level: 62 }, { id: kid('Engrenão'), level: 64 }], puzzle: 'Empurre os blocos de aço até as marcas para ligar a esteira.', leaderQuote: 'Aço não quebra: aço dobra, aprende e volta mais forte.' },
+  { id: 15, city: 'Neblina — Campos do Jordão (SP)', leader: 'Frida Geada', type: 'Gelo', badge: 'Insígnia Geada', badgeDesc: 'Nem o inverno te congela.', hm: 'Surfar IV', team: [{ id: kid('Geadão'), level: 64 }, { id: kid('Cristalão'), level: 66 }], puzzle: 'Siga as cores do cristal sem pisar no gelo fino.', leaderQuote: 'Calma. O frio ensina a pensar antes de agir.' },
+  { id: 16, city: 'Cidade das Cataratas — Foz do Iguaçu (PR)', leader: 'Mestre Iguaçu', type: 'Dragão', badge: 'Insígnia Catarata', badgeDesc: 'A força de mil quedas d’água.', hm: 'Voar IV', team: [{ id: kid('Jacarão'), level: 66 }, { id: kid('Serpentão'), level: 67 }, { id: kid('Quedão'), level: 68 }], puzzle: 'Cruze as quedas pisando nas pedras na ordem das cinco luzes.', leaderQuote: 'Dragão não é monstro. É respeito que ruge. Venha mostrar o seu!' },
+);
+
+export const ELITE_FOUR_2 = [
+  { name: 'Lupi, o Noctívago', type: 'Sombrio', team: [{ id: kid('Lobisomão'), level: 68 }, { id: kid('Piranharex'), level: 70 }] },
+  { name: 'Rainha Orquídea', type: 'Fada', team: [{ id: kid('Orquidão'), level: 69 }, { id: kid('Axeron'), level: 71 }] },
+  { name: 'Sábio Mirão', type: 'Psíquico', team: [{ id: kid('Mirão'), level: 70 }, { id: kid('Serpentrax'), level: 72 }] },
+  { name: 'Mestre das Pedras', type: 'Rocha', team: [{ id: kid('Cristalarx'), level: 72 }, { id: kid('Itaquão'), level: 71 }] },
+];
+export const CHAMPION_2 = { name: 'Dandara, a Campeã Suprema', team: [{ id: kid('Itaquarex'), level: 76 }, { id: kid('Caaporan'), level: 74 }, { id: kid('Boitatan'), level: 75 }, { id: kid('Iaravelle'), level: 74 }] };
+
+/** Total de insígnias que o jogador pode ter agora: 8 na Região 1, 16 depois de vencer o Campeão. */
+export function badgeGoal(flags: Record<string, boolean>): number { return flags.champion ? 16 : 8; }
+
+QUESTS.push(
+  { id: 'q41', title: 'A Segunda Jornada', desc: 'Depois de vencer o Campeão do Maracanã, siga pela Estrada Federal até a Floresta Verde, na Amazônia.', reward: 'Acesso à Região 2', main: true, done: false },
+  { id: 'q42', title: 'As 16 insígnias', desc: 'Vença os 8 novos líderes, da Amazônia a Foz do Iguaçu, e complete as 16 insígnias.', reward: 'Acesso à Liga Suprema', main: true, done: false },
+  { id: 'q43', title: 'A Liga Suprema', desc: 'Vença a Elite dos 4 e a Campeã Dandara, no Pão de Açúcar.', reward: 'Título de Campeão Supremo', main: true, done: false },
+  { id: 'q44', title: 'Mestre da KiboDex II', desc: 'Capture 200 KiboMons diferentes.', reward: 'Pedra da Lua', main: false, done: false },
+  { id: 'q45', title: 'Lenda do Brasil', desc: 'Complete a KiboDex com os 251 KiboMons.', reward: 'Título de Lenda do Brasil', main: false, done: false },
+);

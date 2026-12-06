@@ -1,3 +1,4 @@
+import { DEX_SIZE } from '../data/kibomons';
 import type { PartyMon } from '../battle/battle';
 import { defaultAppearance, sanitizeAppearance, type Appearance } from '../data/customization';
 export interface GameState {
@@ -53,8 +54,8 @@ export function migrateState(s: Partial<GameState>): GameState {
   merged.party = Array.isArray(s.party) ? s.party.filter((m): m is PartyMon => !!m && typeof m === 'object').map(sanitizeMon) : [];
   merged.box = Array.isArray(s.box) ? s.box.filter((m): m is PartyMon => !!m && typeof m === 'object').map(sanitizeMon) : [];
   merged.badges = Array.isArray(s.badges) ? s.badges.filter(n => typeof n === 'number') : [];
-  merged.seen = Array.isArray(s.seen) ? s.seen.filter(n => typeof n === 'number' && n >= 1 && n <= 152) : [];
-  merged.caught = Array.isArray(s.caught) ? s.caught.filter(n => typeof n === 'number' && n >= 1 && n <= 152) : [];
+  merged.seen = Array.isArray(s.seen) ? s.seen.filter(n => typeof n === 'number' && n >= 1 && n <= DEX_SIZE) : [];
+  merged.caught = Array.isArray(s.caught) ? s.caught.filter(n => typeof n === 'number' && n >= 1 && n <= DEX_SIZE) : [];
   merged.mapId = typeof s.mapId === 'string' && s.mapId ? s.mapId : 'quarto';
   merged.x = typeof s.x === 'number' ? s.x : 5;
   merged.y = typeof s.y === 'number' ? s.y : 5;
@@ -62,7 +63,7 @@ export function migrateState(s: Partial<GameState>): GameState {
 }
 /** Um KiboMon do save com valores fora da faixa volta para valores seguros. */
 function sanitizeMon(m: PartyMon): PartyMon {
-  const id = Number.isInteger(m.id) && m.id >= 1 && m.id <= 152 ? m.id : 1;
+  const id = Number.isInteger(m.id) && m.id >= 1 && m.id <= DEX_SIZE ? m.id : 1;
   const level = typeof m.level === 'number' && m.level >= 1 ? Math.floor(m.level) : 1;
   const maxHp = typeof m.maxHp === 'number' && m.maxHp >= 1 ? Math.floor(m.maxHp) : 10;
   const hp = typeof m.hp === 'number' ? Math.max(0, Math.min(maxHp, Math.floor(m.hp))) : maxHp;

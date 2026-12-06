@@ -1,3 +1,4 @@
+import { DEX_SIZE } from '../data/kibomons';
 import type { GameState } from './state';
 import type { PartyMon } from '../battle/battle';
 export const SAVE_KEY = 'kibomon-save-v1';
@@ -7,7 +8,7 @@ export function saveGame(state: GameState): void { try { localStorage.setItem(SA
 function isPartyMon(v: unknown): v is PartyMon {
   if (!v || typeof v !== 'object') return false;
   const m = v as Record<string, unknown>;
-  return typeof m.id === 'number' && Number.isInteger(m.id) && m.id >= 1 && m.id <= 152
+  return typeof m.id === 'number' && Number.isInteger(m.id) && m.id >= 1 && m.id <= DEX_SIZE
     && typeof m.level === 'number' && m.level >= 1
     && typeof m.hp === 'number' && m.hp >= 0
     && typeof m.maxHp === 'number' && m.maxHp >= 1

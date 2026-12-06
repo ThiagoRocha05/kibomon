@@ -1,7 +1,7 @@
-// KiboDex completa: 152 criaturas 100% originais. Nenhum nome da Nintendo/Game Freak.
+// KiboDex completa: 251 criaturas 100% originais (#1 a #152 na Região 1, #153 a #251 na Região 2). Nenhum nome ou design de outra franquia.
 export type KiboType = 'Planta'|'Fogo'|'Água'|'Elétrico'|'Rocha'|'Terra'|'Gelo'|'Psíquico'|'Venenoso'|'Inseto'|'Voador'|'Normal'|'Lutador'|'Fantasma'|'Dragão'|'Metálico'|'Fada'|'Sombrio'|'Cósmico';
 export interface KiboMonDef { id:number; name:string; types:KiboType[]; stage:number; habitat:string; description:string; palette:[string,string,string]; stats:{hp:number;atk:number;def:number;spa:number;spd:number;spe:number}; moves:{level:number;move:string}[]; evolution?:{to:number;level?:number;stone?:string;method:string}; legendary?:boolean; mythical?:boolean; }
-export const KIBOMONS: KiboMonDef[] = [
+const KIBOMONS_R1: KiboMonDef[] = [
   { id:1, name:"Folhinho", types:["Planta", "Venenoso"] as KiboType[], stage:1, habitat:"Madureira — Rua Firmino Fragoso", description:"Um brotinho curioso que cheira a chuva de verão. Suas folhas brilham quando está feliz.", palette:["#4ade80", "#166534", "#a3e635"] as [string,string,string], stats:{hp:57,atk:60,def:55,spa:60,spd:56,spe:58}, moves:[{level:1,move:"Investida"},{level:6,move:"Folha Navalha"},{level:10,move:"Chicote de Vinha"},{level:18,move:"Semente Dreno"},{level:28,move:"Pó Sonífero"}], evolution:{to:2,level:16,method:"Nível 16"}, },
   { id:2, name:"Folharex", types:["Planta", "Venenoso"] as KiboType[], stage:2, habitat:"Floresta de Musgo do Parque Madureira", description:"Suas folhas viraram lâminas vivas. Ele protege a floresta e adora um banho de sol.", palette:["#22c55e", "#14532d", "#bef264"] as [string,string,string], stats:{hp:69,atk:72,def:66,spa:70,spd:67,spe:68}, moves:[{level:1,move:"Investida"},{level:6,move:"Folha Navalha"},{level:10,move:"Chicote de Vinha"},{level:18,move:"Semente Dreno"},{level:28,move:"Pó Sonífero"}], evolution:{to:3,level:32,method:"Nível 32"}, },
   { id:3, name:"Verdantrax", types:["Planta", "Venenoso"] as KiboType[], stage:3, habitat:"Floresta de Musgo do Parque Madureira", description:"O guardião verde da floresta. Um rugido seu faz brotar flores até no asfalto.", palette:["#16a34a", "#052e16", "#4ade80"] as [string,string,string], stats:{hp:81,atk:84,def:77,spa:80,spd:78,spe:78}, moves:[{level:1,move:"Investida"},{level:6,move:"Folha Navalha"},{level:10,move:"Chicote de Vinha"},{level:18,move:"Semente Dreno"},{level:28,move:"Pó Sonífero"}], },
@@ -155,8 +155,13 @@ export const KIBOMONS: KiboMonDef[] = [
   { id:151, name:"Auralux", types:["Fada", "Psíquico"] as KiboType[], stage:2, habitat:"Jardim Secreto", description:"Criatura Mítica secreta. Ela aparece só quando alguém faz uma boa ação sem ninguém ver.", palette:["#f9a8d4", "#831843", "#fef3c7"] as [string,string,string], stats:{hp:100,atk:100,def:100,spa:100,spd:100,spe:100}, moves:[{level:1,move:"Investida"},{level:5,move:"Brilho Encantado"},{level:10,move:"Voz da Fada"},{level:18,move:"Pó Mágico"},{level:28,move:"Beijo Fada"}], mythical:true,},
   { id:152, name:"Sombraluna", types:["Sombrio", "Fantasma"] as KiboType[], stage:2, habitat:"Noite Eterna", description:"Criatura Mítica secreta. Ela guarda os sonhos de todas as crianças de Vila Aurora.", palette:["#a78bfa", "#1e1b4b", "#ddd6fe"] as [string,string,string], stats:{hp:100,atk:100,def:100,spa:100,spd:100,spe:100}, moves:[{level:1,move:"Investida"},{level:5,move:"Mordida Sombria"},{level:10,move:"Garra Noturna"},{level:18,move:"Pulso Sombrio"},{level:28,move:"Emboscada"}], mythical:true,},
 ];
-export function getKiboMon(id:number){ return KIBOMONS.find(k=>k.id===id) || KIBOMONS[0]; }
+import { KIBOMONS_R2 } from './kibomons2';
+export const KIBOMONS: KiboMonDef[] = [...KIBOMONS_R1, ...KIBOMONS_R2];
+/** Tamanho da KiboDex (251). */
+export const DEX_SIZE = KIBOMONS.length;
+const BY_ID = new Map<number, KiboMonDef>(KIBOMONS.map(k => [k.id, k]));
+export function getKiboMon(id:number){ return BY_ID.get(id) || KIBOMONS[0]; }
 export function kibomonsByHabitat(h:string){ return KIBOMONS.filter(k=>k.habitat===h); }
 export const STARTERS=[1,4,7];
-export const LEGENDARIES=[144,145,146,150];
+export const LEGENDARIES=[144,145,146,150,245,246,247];
 export const MYTHICALS=[151,152];

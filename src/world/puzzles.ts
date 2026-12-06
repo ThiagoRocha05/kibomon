@@ -126,3 +126,69 @@ export const WORLD_PUZZLES: PuzzleDef[] = [
 ];
 
 export function gymPuzzle(gymId: number): PuzzleDef { return GYM_PUZZLES[gymId] || GYM_PUZZLES[1]; }
+
+// ---- Região 2: puzzles dos ginásios 9 a 16 ----
+Object.assign(GYM_PUZZLES, {
+  9: {
+    id: 'puzzle-copa', title: 'Puzzle do Ginásio Copa: Vagalumes', kind: 'panels',
+    desc: 'A ponte de cipó só se firma quando os vagalumes acendem na ordem certa. Assista à sequência e repita!',
+    hint: 'Os vagalumes piscam em uma ordem. Repita igual, sem pressa.',
+    reward: 'Caminho aberto + Poção x3',
+    order: [2, 0, 3, 1],
+    labels: ['Vagalume 1', 'Vagalume 2', 'Vagalume 3', 'Vagalume 4'],
+  },
+  10: {
+    id: 'puzzle-planalto', title: 'Puzzle do Ginásio Planalto: Correntes de Vento', kind: 'memory',
+    desc: 'As correntes de vento escondem pares de símbolos. Encontre os 4 pares iguais para abrir a porta da torre!',
+    hint: 'Vire duas cartas por vez e decore onde cada símbolo está.',
+    reward: 'Caminho aberto + KiboOrbe x3',
+    pairs: ['🌬️', '☁️', '🪁', '🦅'],
+  },
+  11: {
+    id: 'puzzle-pantanal', title: 'Puzzle do Ginásio Pantanal: Troncos Seguros', kind: 'lava',
+    desc: 'O pântano engole quem pisa errado. Só os troncos numerados seguram, e só na ordem certa!',
+    hint: 'A ordem está riscada no tronco da entrada: 3, 1, 4, 2, 5.',
+    reward: 'Caminho aberto + Poção x3',
+    order: [2, 0, 3, 1, 4],
+    labels: ['Tronco 1', 'Tronco 2', 'Tronco 3', 'Tronco 4', 'Tronco 5'],
+  },
+  12: {
+    id: 'puzzle-lenda', title: 'Puzzle do Ginásio Lenda: As Lamparinas', kind: 'levers',
+    desc: 'O casarão dorme. Acenda as quatro lamparinas na ordem da história, sem acordar ninguém!',
+    hint: 'A história começa pela última lamparina, depois a primeira, a terceira e a segunda.',
+    reward: 'Caminho aberto + Antídoto x3',
+    order: [3, 0, 2, 1],
+    labels: ['Lamparina 1', 'Lamparina 2', 'Lamparina 3', 'Lamparina 4'],
+  },
+  13: {
+    id: 'puzzle-roda', title: 'Puzzle do Ginásio Roda: O Toque do Berimbau', kind: 'panels',
+    desc: 'A roda só abre quando você repete o toque dos instrumentos. Ouça o ritmo e responda no mesmo compasso!',
+    hint: 'O ritmo tem 6 toques. Preste atenção em quais instrumentos repetem.',
+    reward: 'Caminho aberto + KiboOrbe x3',
+    order: [0, 2, 1, 3, 2, 0],
+    labels: ['Atabaque', 'Pandeiro', 'Agogô', 'Berimbau'],
+  },
+  14: {
+    id: 'puzzle-aco', title: 'Puzzle do Ginásio Aço: A Esteira', kind: 'push',
+    desc: 'Dois blocos de aço travam a esteira. Empurre cada um até a marca para ligar a máquina!',
+    hint: 'Empurre um bloco de cada vez. Cuidado para não encostar o bloco na parede.',
+    reward: 'Caminho aberto + Poção x4',
+    grid: ['########', '#......#', '#.@O.X.#', '#......#', '#.O..X.#', '#......#', '########'],
+  },
+  15: {
+    id: 'puzzle-geada', title: 'Puzzle do Ginásio Geada: Cristais', kind: 'panels',
+    desc: 'Seis cristais brilham em sequência pelo chalé. Repita a ordem sem pisar no gelo fino!',
+    hint: 'Os cristais acendem em ondas. Respire e repita.',
+    reward: 'Caminho aberto + Poção x4',
+    order: [1, 4, 0, 5, 2, 3],
+    labels: ['Cristal 1', 'Cristal 2', 'Cristal 3', 'Cristal 4', 'Cristal 5', 'Cristal 6'],
+  },
+  16: {
+    id: 'puzzle-catarata', title: 'Puzzle do Ginásio Catarata: As Cinco Luzes', kind: 'lava',
+    desc: 'Atrás da maior queda d’água há cinco pedras de luz. Pise nelas na ordem em que acenderam!',
+    hint: 'A ordem é: segunda, quarta, primeira, quinta e terceira.',
+    reward: 'Caminho aberto + KiboOrbe x4',
+    order: [1, 3, 0, 4, 2],
+    labels: ['Luz 1', 'Luz 2', 'Luz 3', 'Luz 4', 'Luz 5'],
+  },
+} as Record<number, PuzzleDef>);

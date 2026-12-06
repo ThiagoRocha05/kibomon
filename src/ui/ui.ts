@@ -1,5 +1,6 @@
 // Interface DOM: título, diálogos, menus, HUD, batalha, controles virtuais.
-import { getKiboMon } from '../data/kibomons';
+import { getKiboMon, DEX_SIZE } from '../data/kibomons';
+import { badgeGoal } from '../data/world';
 import { sprite, kiboOrbeSprite } from '../engine/sprites';
 import { getMove, maxPP, effectiveness, TYPE_COLORS } from '../data/moves';
 import type { PartyMon } from '../battle/battle';
@@ -60,9 +61,9 @@ export class UI {
     h.innerHTML = `
       <div class="hud-left">
         <div class="hud-title">🌟 KiboMon <small>${state.currentCity}</small></div>
-        <div class="hud-sub">${state.playerName} • 💰 ${state.money} • 🔮 x${state.orbes} • 🧪 x${state.potions} • 🏅 ${state.badges.length}/8</div>
+        <div class="hud-sub">${state.playerName} • 💰 ${state.money} • 🔮 x${state.orbes} • 🧪 x${state.potions} • 🏅 ${state.badges.length}/${badgeGoal(state.flags)}</div>
         <div class="hud-sub">Parceiro: ${firstName}</div>
-        <div class="hud-sub">📖 ${state.caught.length}/152 • 🔥 ${state.captureStreak} • ✨ ${state.shinyCount}</div>
+        <div class="hud-sub">📖 ${state.caught.length}/${DEX_SIZE} • 🔥 ${state.captureStreak} • ✨ ${state.shinyCount}</div>
       </div>
       <div class="hud-right">
         <button id="btn-narr" class="hud-btn">🗣️ Voz: ${state.narrationOn ? 'ON' : 'OFF'}</button>
@@ -97,7 +98,7 @@ export class UI {
         <img class="title-mascot main" src="${sprite(1, 'front')}" alt="Folhinho, mascote de KiboMon" />
         <img class="title-mascot" src="${sprite(7, 'front')}" alt="Aguinho" />
       </div>
-      <p class="title-text">152 KiboMons, 8 ginásios, a Equipe Eclipse e a Liga. Pronto para virar lenda?</p>
+      <p class="title-text">251 KiboMons, 16 ginásios, duas Ligas e a Equipe Eclipse. Pronto para virar lenda?</p>
       <div class="title-toggles">
         <button id="tg-guided" class="hud-btn">🧒 Guia: ${state.guided ? 'ON' : 'OFF'}</button>
         <button id="tg-narr" class="hud-btn">🗣️ Voz: ${state.narrationOn ? 'LIGADA' : 'DESLIGADA'}</button>
@@ -105,7 +106,7 @@ export class UI {
       <div class="menu-items">
         <button class="menu-item title-cta" id="btn-new">▶ Novo Jogo</button>
         ${hasSave ? '<button class="menu-item" id="btn-continue">↻ Continuar aventura</button>' : ''}
-        <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (152)</button>
+        <button class="menu-item" id="btn-kibodex">📖 Ver KiboDex (251)</button>
       </div>
       <p class="title-foot">WASD / Setas para andar • Z / Enter confirma • X / Esc cancela • M abre o menu</p>
       <p class="title-foot">Madureira, Rio de Janeiro • Rua Firmino Fragoso</p>
@@ -119,11 +120,11 @@ export class UI {
 
   showKiboDex(state: GameState, onClose?: () => void) {
     const m = el('menu'); m.classList.add('show');
-    const rows = Array.from({ length: 152 }, (_, i) => i + 1).map((id) => { const d = getKiboMon(id); const seen = state.seen.includes(id); const short = d.description.length > 45 ? d.description.slice(0, 45) + '…' : d.description; return `<div class="dex-row"><img src="${sprite(id, 'icon')}" alt="" /><b>#${String(id).padStart(3, '0')}</b> ${seen ? d.name : '???'} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><small>${seen ? short : 'Ainda não encontrado.'}</small></div>`; }).join('');
-    const pct = Math.round(state.caught.length / 152 * 100);
-    const nextId = Array.from({ length: 152 }, (_, i) => i + 1).find(id => !state.caught.includes(id));
+    const rows = Array.from({ length: DEX_SIZE }, (_, i) => i + 1).map((id) => { const d = getKiboMon(id); const seen = state.seen.includes(id); const short = d.description.length > 45 ? d.description.slice(0, 45) + '…' : d.description; return `<div class="dex-row"><img src="${sprite(id, 'icon')}" alt="" /><b>#${String(id).padStart(3, '0')}</b> ${seen ? d.name : '???'} <span>${d.types.map(t => `<i style="background:${TYPE_COLORS[t] || '#999'}">${t}</i>`).join('')}</span><small>${seen ? short : 'Ainda não encontrado.'}</small></div>`; }).join('');
+    const pct = Math.round(state.caught.length / DEX_SIZE * 100);
+    const nextId = Array.from({ length: DEX_SIZE }, (_, i) => i + 1).find(id => !state.caught.includes(id));
     const nextHint = nextId ? `Quase lá! Falta a #${String(nextId).padStart(3, '0')} ${getKiboMon(nextId).name} (${getKiboMon(nextId).habitat}).` : 'KiboDex completa! Você é uma Lenda Viva!';
-    m.innerHTML = `<div class="menu-card dex-card"><h2>📖 KiboDex — ${state.caught.length} capturados / 152 (${pct}%)</h2><p>${nextHint}</p><div class="dex-list">${rows}</div><button class="menu-close">Fechar (X)</button></div>`;
+    m.innerHTML = `<div class="menu-card dex-card"><h2>📖 KiboDex — ${state.caught.length} capturados / ${DEX_SIZE} (${pct}%)</h2><p>${nextHint}</p><div class="dex-list">${rows}</div><button class="menu-close">Fechar (X)</button></div>`;
     // Fechar volta para de onde veio: do título, volta ao título (antes, o
     // título sumia e o jogo travava sem botões); do menu, só fecha.
     m.querySelector('.menu-close')?.addEventListener('click', () => { if (onClose) onClose(); else this.hideMenu(); });
