@@ -26,10 +26,8 @@ function luzBiome(mapId: string, b: Biome, st: WorldStyle): { key: string; B?: R
   const base = Tiles.BIOMES.vale;
   const tree = TREE[st.tree] || 'round';
   const path = st.city && st.floor !== 'dirt' && st.floorCols ? st.floorCols : null;
-  if (!st.biome && tree === 'round') {
-    return path ? { key: 'vale', B: { ...base, p: path }, det: 'clover' } : { key: 'vale', det: 'clover' };
-  }
-  if (!st.biome && tree === 'big') return { key: 'floresta', B: path ? { ...Tiles.BIOMES.floresta, p: path } : undefined, det: 'mush' };
+  // só a vila inicial e a primeira rota usam o verde original do vale; o resto tem a cor da própria cidade
+  if ((mapId === 'vila-aurora' || mapId === 'rota-1') && !path) return { key: 'vale', det: 'clover' };
   const fl = b.flower;
   return {
     key: 'vale', det: st.tree === 'snowpine' ? 'ice' : st.tree === 'palm' ? 'shell' : 'clover',
@@ -37,12 +35,31 @@ function luzBiome(mapId: string, b: Biome, st: WorldStyle): { key: string; B?: R
       ...base,
       g: b.ground, p: path || b.path, cliff: b.cliff, water: b.water, sky: b.sky,
       acc: [fl[0] || '#f2d14a', fl[1] || '#e86a8a', '#ffffff', fl[2] || '#9a7ae8'],
-      tree, amb: st.tree === 'snowpine' ? 'snow' : (AMB[b.particle] ?? 'petal'),
+      leaf: leafRamp(b.tree, b.treeDark), tree, amb: st.tree === 'snowpine' ? 'snow' : (AMB[b.particle] ?? 'petal'),
     },
   };
 }
 
+function mixHex(a: string, b: string, k: number): string {
+  const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2].map(i => Math.round(p(a, i) * (1 - k) + p(b, i) * k).toString(16).padStart(2, '0')).join('');
+}
+const leafRamp = (t: string, d: string) => [mixHex(d, '#000000', 0.15), t, mixHex(t, '#ffffff', 0.25), mixHex(t, '#fff7b0', 0.5)];
+
 const ROOF: Record<string, number> = { L: 205, C: 2, G: 42 };
+function hue(hex: string): number {
+  const m = hex.match(/\w\w/g); if (!m) return 0;
+  const [r, g, b] = m.slice(0, 3).map(v => parseInt(v, 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 30;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return Math.round((h * 60 + 360) % 360);
+}
+/** Telhados da cidade: a cor do estilo e as das flores do bioma, para cada cidade ter sua paleta. */
+function cityHues(mapId: string, b: Biome, st: WorldStyle): number[] {
+  if (mapId === 'vila-aurora') return [8, 200, 140, 30, 280];
+  const hs = [st.roof, ...b.flower, b.path[1]].filter((c): c is string => !!c && c !== '#ffffff').map(hue);
+  return hs.length ? hs : [8, 200, 140, 30, 280];
+}
 
 /** Converte as letras do KiboMon para as do Luzaria (só para o desenho). */
 export function toLuzScreen(map: { id: string; w: number; h: number; rows: string[] }, b: Biome, st: WorldStyle): LuzScreen {
@@ -79,11 +96,11 @@ export function toLuzScreen(map: { id: string; w: number; h: number; rows: strin
     if (c === 'H' || c === 'L' || c === 'C' || c === 'G') blocks.push({ x: x - 1, y: Math.max(0, y - 1), k: c });
   }
   blocks.sort((a, b) => a.y - b.y || a.x - b.x);
-  const HUES = [8, 200, 140, 30, 280];
+  const HUES = cityHues(map.id, b, st);
   blocks.forEach((bk, i) => {
     for (let yy = bk.y; yy <= bk.y + 1; yy++) for (let xx = bk.x; xx <= bk.x + 2; xx++) if (out[yy] && xx >= 0 && xx < W) out[yy][xx] = 'H';
     if (bk.k !== 'H') emblems[`${Math.max(0, bk.x)},${bk.y}`] = bk.k;
-    roofs.push(ROOF[bk.k] ?? HUES[(bk.x * 7 + bk.y + i) % 5]);
+    roofs.push(ROOF[bk.k] ?? HUES[(bk.x * 7 + bk.y + i) % HUES.length]);
   });
   const lb = luzBiome(map.id, b, st);
   return { map: out.map(r => r.join('')), biome: lb.key, B: lb.B, det: lb.det, seed: (map.id.length * 13 + 5) % 97 + 1, autoDoor: true, emblems, roofs };

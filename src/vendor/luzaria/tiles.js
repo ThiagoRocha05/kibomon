@@ -309,7 +309,7 @@
   // 8 variantes por bioma: formato, tom, tamanho, altura e enfeites (frutas, flores, cogumelos, neve).
   function foliage(B, k) {
     const tgt = k > 0 ? '#e8e070' : '#103848', a = Math.abs(k) * 0.16;
-    const g = B.g.map(c => a ? mixc(c, tgt, a) : c);
+    const g = (B.leaf || B.g).map(c => a ? mixc(c, tgt, a) : c);
     return [g[3], g[2], g[1], g[0], mixc(g[0], '#0a1410', 0.55)];
   }
   // textura de folhas: pequenos "arcos" claros sobre escuros dentro da copa
@@ -332,7 +332,7 @@
   }
   function treeCanvas(kind, B, v) {
     const vi = Math.min(7, (v * 8) | 0);
-    const key = kind + B.g.join() + vi;
+    const key = kind + (B.leaf || B.g).join() + vi;
     if (treeCache[key]) return treeCache[key];
     let S = [], w = 32, h = 44;
     const R = Gfx.ramp;
