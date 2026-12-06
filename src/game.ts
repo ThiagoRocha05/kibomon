@@ -425,7 +425,7 @@ export class Game {
       player, enemy: this.battle.enemy, enemyName: this.battle.enemyName, log: this.battle.log,
       guided: this.state.guided, orbes: this.state.orbes, potions: this.state.potions,
       party: this.state.party, isTrainer: this.battle.isTrainer, mapId: this.state.mapId,
-      pp: this.battlePP,
+      pp: this.battlePP, appearance: this.state.appearance,
       onMove: (mv) => this.playerMove(mv),
       onCapture: () => this.tryCaptureBattle(),
       onPotion: () => this.usePotion(),

@@ -830,3 +830,13 @@ body, button, input, .hp-balloon, .hp-balloon *, .battle-log, .action-btn, .capt
 #battle.pk .pk-mname { font-size: clamp(15px, 2.3vh, 19px) !important; }
 @media (orientation: landscape) and (min-width: 701px) { #battle.pk { --es: clamp(120px, 34vh, 270px); --ps: clamp(150px, 46vh, 330px); } }
 #battle.pk .pk-move, #battle.pk .pk-move span, #battle.pk .pk-move .pk-mname { color: #fff !important; }
+
+/* Batalha v9.1: treinador de costas na abertura, some e o bicho surge no lugar dele */
+#battle.pk .pk-hero-back { position: absolute; left: 7%; bottom: -2%; height: calc(var(--ps) * 1.15); width: auto; image-rendering: pixelated; z-index: 4; pointer-events: none; filter: drop-shadow(0 5px 0 rgba(20,16,28,.28)); animation: pk-hero-life 1.9s ease-in-out both; }
+@keyframes pk-hero-life { 0% { transform: translateX(-60vw); opacity: 1; } 24% { transform: none; } 58% { transform: none; opacity: 1; } 100% { transform: translateX(-34vw); opacity: 0; } }
+@keyframes pk-pop { from { transform: scale(.15); opacity: 0; transform-origin: 50% 85%; } 60% { transform: scale(1.12); opacity: 1; transform-origin: 50% 85%; } to { transform: none; opacity: 1; transform-origin: 50% 85%; } }
+#battle.pk.pk-hero.pk-enter .pk-side-p { animation: pk-pop .55s 1.25s ease-out both; }
+#battle.pk.pk-hero.pk-enter .pk-info-p { animation: pk-info-p .4s 1.6s ease-out both; }
+@media (orientation: portrait), (max-width: 700px) { #battle.pk .pk-hero-back { left: 4%; bottom: 14%; } }
+@media (orientation: landscape) and (min-width: 701px) { #battle.pk .pk-hero-back { bottom: 14%; } }
+@media (prefers-reduced-motion: reduce) { #battle.pk .pk-hero-back { animation: none !important; opacity: 0; } }

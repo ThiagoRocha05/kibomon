@@ -6,6 +6,8 @@ import { getMove, maxPP, effectiveness, TYPE_COLORS } from '../data/moves';
 import type { PartyMon } from '../battle/battle';
 import { movesFor, xpNeeded } from '../battle/battle';
 import { battleBackdrop, battlePlatform, type ArenaTheme } from '../engine/battlebg';
+import { heroFigure } from '../engine/hero';
+import type { Appearance } from '../data/customization';
 import type { GameState } from '../engine/state';
 
 export function el(id: string): HTMLElement { return document.getElementById(id)!; }
@@ -217,7 +219,7 @@ export class UI {
 
   renderBattle(opts: {
     player: PartyMon; enemy: PartyMon; enemyName: string; log: string; guided: boolean; orbes: number; potions: number;
-    party: PartyMon[]; isTrainer: boolean; mapId: string; pp: Record<string, number>;
+    party: PartyMon[]; isTrainer: boolean; mapId: string; pp: Record<string, number>; appearance?: Appearance | null;
     onMove: (move: string) => void; onCapture: () => void; onPotion: () => void; onRun: () => void; onSwitch: (idx: number) => void;
   }) {
     // Batalha em tela cheia, no layout clássico dos RPGs de monstrinhos (e do Luzaria):
@@ -245,10 +247,11 @@ export class UI {
           <div class="pk-side pk-side-p b-side b-player-side"><img class="pk-plat" src="${battlePlatform(theme, 'player')}" alt="" /><div class="b-sprite-wrap"><div class="pk-bob"><img class="b-sprite-player" data-f="pimg" alt="" /></div></div></div>
           <div class="pk-info pk-info-p"><div class="pk-name"><b data-f="pname"></b><span data-f="plv"></span></div><div class="pk-hp"><em>HP</em><div class="pk-bar"><i data-f="pbar"></i></div></div><div class="pk-num" data-f="pnum"></div><div class="pk-xp"><em>EXP</em><div class="pk-xbar"><i data-f="xbar"></i></div></div></div>
           <div class="pk-trainer" data-f="tname"></div>
+          ${opts.appearance ? `<img class="pk-hero-back" src="${heroFigure(opts.appearance, 'up', 2).toDataURL()}" alt="" />` : ''}
         </div>
         <div class="pk-panel"><div class="pk-text" data-f="log"></div><div class="pk-menu" data-f="menu"></div></div>`;
-      b.classList.add('pk-enter');
-      window.setTimeout(() => b.classList.remove('pk-enter'), 1300);
+      b.classList.add('pk-enter'); b.classList.toggle('pk-hero', !!opts.appearance);
+      window.setTimeout(() => b.classList.remove('pk-enter'), opts.appearance ? 2100 : 1300);
     }
     const f = (k: string) => b.querySelector(`[data-f="${k}"]`) as HTMLElement;
     // troca de bicho (início, troca do jogador, próximo bicho do treinador): entrada animada daquele lado
