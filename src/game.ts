@@ -15,6 +15,7 @@ import { saveGame, loadGame, hasSave, exportSave, importSave } from './engine/sa
 import { defaultState, migrateState, type GameState } from './engine/state';
 import { showCreator } from './ui/creator';
 import { puzzleUI } from './ui/puzzle';
+import { guide } from './ui/guide';
 import { gymPuzzle, WORLD_PUZZLES } from './world/puzzles';
 
 
@@ -146,6 +147,12 @@ export class Game {
   private beginAdventure() {
     ui.showDialog([`Ótimo, ${this.state.playerName}! E o seu Rival se chama ${this.state.rivalName}.`, PROFESSOR_LINES.mother, 'Você acordou no seu quarto, na Vila Aurora. O PC pisca no canto. A TV fala de KiboMons raros. Desça e fale com sua mãe!'], 'Professor Cedro', () => { this.save(); this.refreshHUD(); if (this.state.guided) ui.showBanner('Desça e siga para o Norte até o Laboratório do Professor Cedro'); });
     this.narrate(`Bem-vindo, ${this.state.playerName}! Sua jornada começa agora, na Vila Aurora.`);
+    this.walkHint();
+  }
+  /** Em tela de toque, a mãozinha ensina a arrastar o direcional até o primeiro passo. */
+  private walkHint() {
+    if (!this.state.guided || guide.isDone('walk') || !window.matchMedia('(pointer: coarse)').matches) return;
+    window.setTimeout(() => { if (!guide.isDone('walk')) guide.show('walk', document.getElementById('dpad'), 'Arraste aqui para andar.'); }, 6000);
   }
 
   // ---------- Mapa ----------
@@ -194,7 +201,7 @@ export class Game {
     if (ch === 'D' && d === 'down') { const g = this.gateMessage(); if (g) { ui.showDialog([g], 'Guarda'); return; } }
     // Professor bloqueia a saída antes do inicial
     if (this.state.mapId === 'vila-aurora' && ch === 'D' && !this.state.starterChosen) { this.professorStops(); return; }
-    this.moveTarget = { x: tx, y: ty };
+    this.moveTarget = { x: tx, y: ty }; if (!guide.isDone('walk')) guide.complete('walk');
     this.advanceStep(dt);
   }
   /** Desliza em pixel até o centro do tile de destino (4,6 tiles/s). */

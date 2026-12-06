@@ -856,3 +856,13 @@ body, button, input, .hp-balloon, .hp-balloon *, .battle-log, .action-btn, .capt
 #touch .abtns #t-b { width: clamp(58px, 15vw, 72px); height: clamp(58px, 15vw, 72px); background: #4a86e8; color: #fff; text-shadow: 0 2px 0 rgba(20,16,28,.5); }
 #touch .abtns button.down { transform: translateY(4px); box-shadow: inset 0 3px 0 rgba(0,0,0,.25), 0 1px 0 #0c0810; filter: brightness(.92); }
 @media (hover: none) and (pointer: coarse) { #touch { display: flex; } #dialog { bottom: 200px; } }
+
+/* Modo guiado v2: mãozinha, anel e balão */
+#guide { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: none; }
+#guide.show { display: block; }
+.gd-ring { position: fixed; border: 3px solid #fde047; border-radius: 14px; box-shadow: 0 0 0 2px #0f172a, 0 0 18px 4px rgba(253,224,71,.65); animation: gd-pulse 1s ease-in-out infinite; }
+.gd-hand { position: fixed; width: 30px; image-rendering: pixelated; transform: translate(-50%, 0); animation: gd-tap .9s ease-in-out infinite; filter: drop-shadow(0 2px 0 rgba(0,0,0,.5)); }
+.gd-bubble { position: fixed; background: #fffbeb; color: #1e293b; border: 3px solid #0f172a; border-radius: 12px; padding: 8px 12px; font: 700 14px/1.3 system-ui, sans-serif; box-shadow: 0 4px 0 rgba(0,0,0,.35); text-align: center; }
+@keyframes gd-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: .75; } }
+@keyframes gd-tap { 0%,100% { margin-top: 0; } 50% { margin-top: -8px; } }
+@media (prefers-reduced-motion: reduce) { .gd-ring, .gd-hand { animation: none; } }

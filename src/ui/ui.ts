@@ -9,6 +9,7 @@ import { battleBackdrop, battlePlatform, type ArenaTheme } from '../engine/battl
 import { heroFigure } from '../engine/hero';
 import type { Appearance } from '../data/customization';
 import type { GameState } from '../engine/state';
+import { guide } from './guide';
 
 export function el(id: string): HTMLElement { return document.getElementById(id)!; }
 export function toast(msg: string) { const t = el('toast'); t.textContent = msg; t.classList.add('show'); window.setTimeout(() => t.classList.remove('show'), 2600); }
@@ -365,6 +366,25 @@ export class UI {
     const btns = Array.from(menu.querySelectorAll<HTMLButtonElement>('.pk-btn'));
     const target = btns[Math.min(this.battleFocus, btns.length - 1)];
     if (target && this.keyboardUsed) target.focus({ preventScroll: true });
+    this.battleGuide(opts, enemyWeak);
+  }
+  /** Tutorial dos primeiros combates: Lutar, depois o golpe forte, depois a KiboOrbe. */
+  private battleGuide(opts: { guided: boolean; isTrainer: boolean; orbes: number }, enemyWeak: boolean) {
+    if (!opts.guided) { guide.clear(); return; }
+    const m = document.querySelector('#battle .pk-menu') as HTMLElement | null;
+    if (!m) return;
+    if (this.battleView === 'actions') {
+      const cap = m.querySelector('#bt-cap') as HTMLElement | null;
+      if (enemyWeak && !opts.isTrainer && opts.orbes > 0 && !guide.isDone('capture')) {
+        guide.show('capture', cap, 'O rival está fraco. Toque em Capturar!'); return;
+      }
+      if (!guide.isDone('fight')) { guide.show('fight', m.querySelector('.act-fight') as HTMLElement, 'Toque em Lutar para escolher um golpe.'); return; }
+    } else if (this.battleView === 'moves' && !guide.isDone('move')) {
+      const sup = m.querySelector('.pk-eff.up')?.closest('button') as HTMLElement | null;
+      const first = m.querySelector('[data-move]:not([disabled])') as HTMLElement | null;
+      guide.show('move', sup || first, sup ? 'Esse golpe é SUPER eficaz!' : 'Escolha um golpe para atacar.'); return;
+    }
+    guide.clear();
   }
   constructor() { window.addEventListener('keydown', (e) => this.battleKeys(e)); }
   private lastHp: { e?: number; p?: number } = {};
@@ -400,7 +420,7 @@ export class UI {
     }
     if ((k === 'x' || k === 'escape') && !e.repeat) { const back = b.querySelector<HTMLButtonElement>('.pk-back'); if (back) { this.battleFocus = 0; back.click(); } }
   };
-  hideBattle() { const b = el('battle'); b.classList.remove('show', 'pk', 'pk-enter'); b.innerHTML = ''; this.battleView = 'actions'; this.lastBattleOpts = null; this.lastHp = {}; this.battleFocus = 0; }
+  hideBattle() { guide.clear(); const b = el('battle'); b.classList.remove('show', 'pk', 'pk-enter'); b.innerHTML = ''; this.battleView = 'actions'; this.lastBattleOpts = null; this.lastHp = {}; this.battleFocus = 0; }
 
   /** Animação de ataque estilo Luzaria: quem ataca avança para o rival e volta. */
   battleAnim(side: 'player' | 'enemy') {
