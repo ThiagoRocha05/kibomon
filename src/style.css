@@ -273,3 +273,112 @@ img.creator-preview { width: 160px; height: 160px; image-rendering: pixelated; b
 .order-btn { min-height: 56px; font-size: 16px; }
 .panel-btn.flash { background: #fde047 !important; border-color: #eab308; transform: scale(1.08); }
 @media (max-width: 700px) { .pz-cell { width: 38px; height: 38px; font-size: 19px; } .pz-memory { grid-template-columns: repeat(4, 56px); } .mem-card { width: 56px; height: 56px; font-size: 24px; } }
+
+/* ================================================================== */
+/* ---- v6 — UI mobile (HUD compacto, banners no topo, batalha DS) ---- */
+/* Prints do Thiago (390px): HUD apertado, banner verde atrás do D-pad */
+/* e botões Itens/Fugir cortados na batalha. Tudo corrigido aqui.       */
+/* ================================================================== */
+
+/* ---- Banners e toast: sempre no topo, logo abaixo do HUD ---- */
+/* Desktop: HUD tem ~110px de altura (título + 3 subtextos). */
+#banner { top: 124px; }
+#route-banner { top: 124px; bottom: auto; left: 50%; right: auto; width: min(560px, 94vw); transform: translate(-50%, -140%); border-radius: 14px; }
+/* Vazio, o banner colapsa para só o padding e o -140% não o esconde: vazava
+   uma faixa verde sobre o HUD (print 18 do playtest mobile). */
+#route-banner:empty { display: none; }
+#route-banner.show { transform: translate(-50%, 0); }
+#toast { top: 176px; bottom: auto; }
+
+/* ---- Diálogo: acima da batalha e do menu, nunca cortado ---- */
+#dialog { z-index: 70; max-height: calc(100dvh - 240px); overflow-y: auto; }
+
+/* ---- Batalha estilo DS: card em coluna flex, sem rolagem nem corte ---- */
+#battle { align-items: center; padding: 12px; }
+.battle-card { display: flex; flex-direction: column; height: auto; max-height: calc(100dvh - 24px); overflow: hidden; }
+.battle-context { flex: 0 0 auto; }
+/* Arena DS em grade 2x2: rival em cima à direita, parceiro embaixo à esquerda */
+.battle-arena.ds-arena { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; row-gap: 4px; align-items: center; flex: 0 0 auto; padding: 4px 2px 0; }
+.ds-arena .ds-eb { grid-column: 1; grid-row: 1; min-width: 0; }
+.ds-arena .ds-es { grid-column: 2; grid-row: 1; min-width: 0; justify-self: end; align-items: flex-end; }
+.ds-arena .ds-ps { grid-column: 1; grid-row: 2; min-width: 0; justify-self: start; align-items: flex-start; }
+.ds-arena .ds-pb { grid-column: 2; grid-row: 2; min-width: 0; }
+.ds-arena .hp-balloon { min-width: 0; width: 100%; }
+.ds-arena .b-sprite-enemy, .ds-arena .b-sprite-player { width: 180px; height: 180px; }
+.ds-arena .b-sprite-wrap { display: flex; justify-content: center; }
+.ds-arena .platform { width: 86%; height: 18px; }
+.battle-log { flex: 0 0 auto; }
+.guided-tip { flex: 0 0 auto; padding: 6px 10px; font-size: 13px; margin-bottom: 6px; }
+/* Painel de ações ocupa o espaço que sobra e empurra os botões para baixo */
+.battle-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow-y: auto; }
+.battle-panel .team-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 0; }
+.battle-panel .battle-actions-grid { flex: 0 0 auto; }
+
+/* ---- Celular (<=700px): HUD de uma linha, batalha em tela cheia ---- */
+@media (max-width: 700px) {
+  /* HUD vira UMA linha fina: título curto + Voz + Menu. O resto (dinheiro, */
+  /* orbes, poções, insígnias, parceiro) já está no Menu e na Equipe. */
+  #hud { padding: 6px 8px; align-items: center; gap: 8px; }
+  #hud .hud-left { padding: 6px 10px; max-width: none; flex: 1 1 auto; min-width: 0; }
+  .hud-title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-title small { font-size: 12px; }
+  .hud-sub { display: none; }
+  #btn-guided, #btn-save { display: none; }
+  .hud-right { flex-wrap: nowrap; gap: 6px; }
+  .hud-right .hud-btn { padding: 8px 9px; font-size: 13px; white-space: nowrap; }
+
+  /* Banners e toast colados no topo, abaixo do HUD fino (~40px). */
+  #banner { top: 48px; }
+  #route-banner { top: 48px; padding: 10px 14px; }
+  #route-banner .route-to { font-size: 17px; }
+  #route-banner .route-arrow { font-size: 26px; }
+  #toast { top: 100px; }
+
+  /* Diálogo acima dos controles de toque (D-pad tem ~140px de altura). */
+  #dialog { bottom: 190px; max-height: calc(100dvh - 270px); }
+
+  /* Batalha em tela cheia: nada cortado, grade 2x2 sempre visível. */
+  #battle { padding: 0; }
+  .battle-card { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border-left: none; border-right: none; }
+  .ds-arena .b-sprite-enemy, .ds-arena .b-sprite-player { width: 132px; height: 132px; }
+  .ds-arena .hp-balloon { padding: 6px 10px; }
+  .ds-arena .hp-balloon b { font-size: 15px; }
+  .hp-ds-head b { font-size: 16px; }
+  .battle-log { font-size: 15px; }
+  .action-btn { min-height: 56px; font-size: 16px; }
+  .capture-btn { min-height: 56px; font-size: 16px; }
+
+  /* Título cabe sem rolagem: logo e mascotes menores. */
+  .title-logo { font-size: 34px; }
+  .title-sub { font-size: 15px; }
+  .title-mascot { width: 56px; height: 56px; }
+  .title-mascot.main { width: 84px; height: 84px; }
+  .title-text { font-size: 14px; }
+  .menu-card { padding: 14px; max-height: 92dvh; }
+  .menu-item { padding: 12px; font-size: 16px; }
+  .starter-card { width: 160px; padding: 10px; }
+  .starter-card img { width: 80px; height: 80px; }
+
+  /* Controles de toque menores, com área segura, sem cobrir texto. */
+  #touch { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .dpad { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); }
+  .dpad button { font-size: 17px; }
+  .abtns button { width: 52px; height: 52px; font-size: 18px; }
+}
+
+/* ---- Tela baixa (max-height 700px): sprites e paddings menores ---- */
+@media (max-height: 700px) {
+  .ds-arena .b-sprite-enemy, .ds-arena .b-sprite-player { width: 104px; height: 104px; }
+  .battle-card { padding: 8px 10px; }
+  .battle-log { margin: 6px 0; min-height: 32px; padding: 8px; font-size: 14px; }
+  .battle-context { padding: 4px 10px; font-size: 13px; margin-bottom: 6px; }
+  .ds-arena .hp-balloon { padding: 5px 10px; }
+  .action-btn { min-height: 48px; font-size: 16px; }
+  .capture-btn { min-height: 48px; font-size: 16px; }
+  .ds-move { min-height: 52px; padding: 8px 10px; }
+  .battle-cancel { min-height: 48px; }
+  .battle-back { padding: 8px 14px; }
+  .title-logo { font-size: 30px; }
+  .title-mascot { width: 48px; height: 48px; }
+  .title-mascot.main { width: 72px; height: 72px; }
+}
