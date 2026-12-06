@@ -77,6 +77,12 @@ export class Game {
     this.bobAmp += (wantBob - this.bobAmp) * (1 - Math.exp(-dt * 10));
     const bob = Math.abs(Math.sin(this.walkPhase)) * 0.18 * this.bobAmp;
     this.renderer.setPositions(this.fx, this.fy, this.ffx, this.ffy, dt, bob);
+    // pose: direção do último passo; quadros 1 e 3 só durante o passo (alterna perna a cada tile)
+    {
+      const cyc = ((this.walkPhase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const q = Math.floor(cyc / (Math.PI / 2));
+      this.renderer.setPose(this.lastDir, this.moveTarget ? [1, 0, 3, 0][q] : 0);
+    }
     if (this.state.guided && this.state.started && MAP_ORDER.includes(this.state.mapId)) { const t = this.guidedTarget(); this.renderer.setArrow(t.x, t.y, true); } else this.renderer.setArrow(0, 0, false);
     this.renderer.render();
   };

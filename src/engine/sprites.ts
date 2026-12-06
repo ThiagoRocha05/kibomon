@@ -12,6 +12,7 @@ import { Grid, mkRamp, tame, toCanvas, scaleCanvas, mixHex, Ramp, INK } from './
 import { Ctx, Colors } from './creatures/kit';
 import { familyOf, Family } from './creatures/families';
 import { ARCHETYPES } from './creatures/archetypes';
+import { heroSheet } from './hero';
 
 const TYPE_EYE: Record<string, string> = {
   Fogo: '#e85a1a', Água: '#2a7ad8', Planta: '#2f8a3a', Elétrico: '#d49a0b',
@@ -221,22 +222,13 @@ export function makePlayerSprite(a: Appearance, size = 96): string {
   const key = JSON.stringify(a) + '-' + size;
   const hit = playerCache.get(key);
   if (hit) return hit;
-  const url = person((g) => {
-    const skin = mkRamp(a.skin);
-    const hair = mkRamp(a.hairColor);
-    const cloth = mkRamp(a.outfitColor);
-    const pants = a.outfit === 2 ? cloth : mkRamp(a.gender === 'menina' && a.outfit === 1 ? shade(a.outfitColor, -18) : '#334155');
-    const map = personMap(skin, hair, cloth, pants, mkRamp('#2a2238'), a.eyeColor);
-    const body = BODY.slice();
-    // variações de roupa
-    if (a.outfit === 1) body[10] = '...CCCDDDDCCC...';
-    if (a.outfit === 3) { body[11] = '..SCCLLLLLLCCS..'; }
-    if (a.outfit === 4) { body[10] = '...DCCLLLLCCD...'; body[11] = '..SDCCCCCCCCDS..'; body[12] = '..SDCCCCCCCCDS..'; }
-    if (a.outfit === 5) { body[10] = '...CCCWWWWCCC...'; body[11] = '..SCCCWWWWCCCS..'; body[12] = '..SCCCWWWWCCCS..'; map.W = { r: mkRamp('#f1f5f9'), g: 'shirt' }; }
-    if (a.gender === 'menina' && a.outfit !== 2) { body[13] = '...PPPPPPPPPP...'; body[14] = '....SS....SS....'; map.P = { r: mkRamp(a.outfitColor), g: 'skirt' }; }
-    drawPerson(g, body, HAIR[a.hairStyle] ?? HAIR[1], map);
-    if (a.gender === 'menina') { g.stamp(11, 0, ['AA.', 'AAA', '.A.'], { A: { r: mkRamp('#ec4899'), g: 'bow' } }); }
-  }, size);
+  // mesmo boneco do mundo (16x24), em escala inteira, centrado numa imagem quadrada
+  const fig = heroSheet(a, 1).down[0];
+  const sc = Math.max(1, Math.floor(size / 24));
+  const c = document.createElement('canvas'); c.width = size; c.height = size;
+  const ctx = c.getContext('2d')!; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(fig, Math.floor((size - 16 * sc) / 2), Math.floor((size - 24 * sc) / 2), 16 * sc, 24 * sc);
+  const url = c.toDataURL('image/png');
   playerCache.set(key, url);
   return url;
 }

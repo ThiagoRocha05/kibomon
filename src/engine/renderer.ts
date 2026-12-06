@@ -7,7 +7,9 @@
 // v8: estilo de mundo por mapa (piso, árvores, decoração e clima), grama alta
 // que balança com o vento e quando o jogador passa, flores animadas, espuma
 // nas margens, sombras de nuvem ou neblina e floresta fechada fora do mapa.
-import { sprite, worldSprite, makeTrainerSprite, makePlayerSprite } from './sprites';
+import { worldSprite } from './sprites';
+import { heroSheet, npcAppearance, HeroSheet } from './hero';
+import { defaultAppearance } from '../data/customization';
 import type { Appearance } from '../data/customization';
 import { biomeFor, hash2, type Biome } from './palette';
 import {
@@ -27,7 +29,7 @@ function imgFor(url: string): HTMLImageElement {
 }
 function clamp(v: number, a: number, b: number): number { return Math.max(a, Math.min(b, v)); }
 
-interface NpcDraw { x: number; y: number; url: string; }
+interface NpcDraw { x: number; y: number; sheet: HeroSheet; }
 interface Particle { x: number; y: number; vx: number; vy: number; size: number; phase: number; }
 interface Drawable { sortY: number; draw: () => void; }
 interface Decor { x: number; y: number; kind: DecorKind; }
@@ -47,7 +49,9 @@ export class WorldRenderer {
   private cssW = 0; private cssH = 0;
   private scale = 3;
   private ground: Layer | null = null;
-  private playerUrl: string | null = null;
+  private playerSheet: HeroSheet | null = null;
+  private poseDir: 'down' | 'up' | 'left' | 'right' = 'down';
+  private poseFrame = 0;
   private followerUrl: string | null = null;
   private npcs: NpcDraw[] = [];
   private px = 5; private py = 5;
@@ -120,11 +124,9 @@ export class WorldRenderer {
     this.arrow.visible = false;
     this.ground = bakeGround(map, this.biome, this.seed, this.style);
     this.voidColor = map.id === 'quarto' ? '#1a1424' : this.biome.treeDark;
-    this.playerUrl = appearance
-      ? makePlayerSprite(appearance)
-      : playerId !== null ? sprite(playerId, 'front') : null;
+    this.playerSheet = appearance || playerId !== null ? heroSheet(appearance ?? defaultAppearance(), 1) : null;
     this.followerUrl = followerId !== null ? worldSprite(followerId) : null;
-    this.npcs = npcs.map((n) => ({ x: n.x, y: n.y, url: makeTrainerSprite(n.color) }));
+    this.npcs = npcs.map((n) => ({ x: n.x, y: n.y, sheet: heroSheet(npcAppearance(n.color, n.label), 1) }));
     this.rustle.clear(); this.lastTileKey = -1; this.lastFollowKey = -1;
     this.planHedges();
     this.planDecor(npcs);
@@ -280,6 +282,19 @@ export class WorldRenderer {
     this.ctx.drawImage(img, cx - size / 2, feetY - size - Math.round(bobPx) + 1, size, size);
   }
 
+  /** Direção e quadro de andar do jogador (o jogo atualiza a cada frame). */
+  setPose(dir: 'down' | 'up' | 'left' | 'right', frame: number) { this.poseDir = dir === 'right' ? 'right' : dir; this.poseFrame = frame; }
+
+  /** Boneco 16x24: sombra no chão e pés sobre a base do tile. mirror espelha (olhar para a esquerda). */
+  private drawHeroAt(cv: HTMLCanvasElement, mirror: boolean, pxTile: number, pyTile: number, bobPx: number, ox: number, oy: number) {
+    const cx = Math.round((pxTile + 0.5) * TS - ox);
+    const feetY = Math.round((pyTile + 1) * TS - oy);
+    drawShadow(this.ctx, cx, feetY - 2, 5);
+    const x = cx - 8, y = feetY - 23 - Math.round(bobPx * 0);
+    if (!mirror) { this.ctx.drawImage(cv, x, y); return; }
+    this.ctx.save(); this.ctx.translate(cx + 8, 0); this.ctx.scale(-1, 1); this.ctx.drawImage(cv, 0, y); this.ctx.restore();
+  }
+
   /** Inclinação da grama: vento suave e, por meio segundo, sacudida de quem passou. */
   private grassLean(x: number, y: number): number {
     const r = this.rustle.get(y * this.map!.w + x);
@@ -390,8 +405,12 @@ export class WorldRenderer {
     }
     const bobPx = this.bob * TS;
     if (this.followerUrl) items.push({ sortY: (this.fy + 1) * TS, draw: () => this.drawSpriteAt(this.followerUrl!, this.fx, this.fy, 12, bobPx * 0.8, ox, oy) });
-    for (const n of this.npcs) items.push({ sortY: (n.y + 1) * TS, draw: () => this.drawSpriteAt(n.url, n.x, n.y, 16, 0, ox, oy) });
-    if (this.playerUrl) items.push({ sortY: (this.py + 1) * TS, draw: () => this.drawSpriteAt(this.playerUrl!, this.px, this.py, 16, bobPx, ox, oy) });
+    for (const n of this.npcs) items.push({ sortY: (n.y + 1) * TS, draw: () => this.drawHeroAt(n.sheet.down[0], false, n.x, n.y, 0, ox, oy) });
+    if (this.playerSheet) {
+      const sh = this.playerSheet, d = this.poseDir;
+      const cv = (d === 'down' ? sh.down : d === 'up' ? sh.up : sh.side)[this.poseFrame & 3];
+      items.push({ sortY: (this.py + 1) * TS, draw: () => this.drawHeroAt(cv, d === 'left', this.px, this.py, 0, ox, oy) });
+    }
     items.sort((a, c) => a.sortY - c.sortY);
     for (const it of items) it.draw();
 
@@ -401,7 +420,7 @@ export class WorldRenderer {
       if (at(gx, gy) !== 'g') return;
       ctx.drawImage(grassSprite(this.gBiome, this.grassLean(gx, gy), 'front'), gx * TS - ox, gy * TS - oy - 4);
     };
-    if (this.playerUrl && !this.backdropMode) front(this.px, this.py);
+    if (this.playerSheet && !this.backdropMode) front(this.px, this.py);
     if (this.followerUrl && !this.backdropMode) front(this.fx, this.fy);
 
     // 4) clima: sombras de nuvem e neblina passando devagar, presas ao mundo
