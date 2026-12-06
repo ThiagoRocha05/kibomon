@@ -10,6 +10,7 @@ import { heroFigure } from '../engine/hero';
 import type { Appearance } from '../data/customization';
 import type { GameState } from '../engine/state';
 import { guide } from './guide';
+import { whenIdle } from '../engine/renderer';
 
 export function el(id: string): HTMLElement { return document.getElementById(id)!; }
 /** Ícones de pixel do HUD (moeda e medalha), desenhados em grade 10x10. */
@@ -65,22 +66,26 @@ export class UI {
       const line = this.dialogLines[this.dialogIdx] ?? '';
       const typed = !instant && !/[<>]/.test(line);
       d.innerHTML = `<div class="dlg-speaker">${speaker || '...'}</div><div class="dlg-text">${typed ? `<span class="tw-on"></span><span class="tw-off">${esc(line)}</span>` : line}</div><div class="dlg-hint"><span class="dlg-hint-txt">Z / Enter / toque</span><i class="dlg-next">▼</i></div>`;
-      if (this.typeTimer) { window.clearInterval(this.typeTimer); this.typeTimer = 0; }
+      if (this.typeTimer) { cancelAnimationFrame(this.typeTimer); this.typeTimer = 0; }
       if (!typed) { d.classList.add('typed'); return; }
       d.classList.remove('typed');
       const on = d.querySelector('.tw-on') as HTMLElement, off = d.querySelector('.tw-off') as HTMLElement;
-      const chars = Array.from(line); let n = 0;
-      this.typeTimer = window.setInterval(() => {
-        n = Math.min(chars.length, n + 2);
-        on.textContent = chars.slice(0, n).join(''); off.textContent = chars.slice(n).join('');
-        if (n >= chars.length) { window.clearInterval(this.typeTimer); this.typeTimer = 0; d.classList.add('typed'); }
-      }, 28);
+      const chars = Array.from(line); let n = 0; const t0 = performance.now();
+      const CPS = 48; // letras por segundo
+      const tick = (t: number) => {
+        if (!this.typeTimer) return;
+        const k = Math.min(chars.length, Math.floor((t - t0) / 1000 * CPS) + 1);
+        if (k !== n) { n = k; on.textContent = chars.slice(0, n).join(''); off.textContent = chars.slice(n).join(''); }
+        if (n >= chars.length) { this.typeTimer = 0; d.classList.add('typed'); return; }
+        this.typeTimer = requestAnimationFrame(tick);
+      };
+      this.typeTimer = requestAnimationFrame(tick);
     };
     render();
     d.onclick = () => {
       // primeiro toque completa a frase; o segundo avança
       if (this.typeTimer) {
-        window.clearInterval(this.typeTimer); this.typeTimer = 0;
+        cancelAnimationFrame(this.typeTimer); this.typeTimer = 0;
         const on = d.querySelector('.tw-on'), off = d.querySelector('.tw-off');
         if (on && off) { on.textContent = (on.textContent || '') + (off.textContent || ''); off.textContent = ''; }
         d.classList.add('typed'); return;
@@ -93,7 +98,7 @@ export class UI {
     const d = el('dialog'); if (!d.classList.contains('show')) return false;
     (d as HTMLElement).click(); return true;
   }
-  hideDialog() { if (this.typeTimer) { window.clearInterval(this.typeTimer); this.typeTimer = 0; } el('dialog').classList.remove('show'); }
+  hideDialog() { if (this.typeTimer) { cancelAnimationFrame(this.typeTimer); this.typeTimer = 0; } el('dialog').classList.remove('show'); }
   showMenu(title: string, items: { label: string; hint?: string; onSelect: () => void }[]) {
     const m = el('menu'); m.classList.add('show');
     m.innerHTML = `<div class="menu-card"><h2>${title}</h2><div class="menu-items">${items.map((it, i) => `<button class="menu-item" data-i="${i}">${it.label}${it.hint ? `<span>${it.hint}</span>` : ''}</button>`).join('')}</div><button class="menu-close">Fechar (X)</button></div>`;
@@ -144,11 +149,11 @@ export class UI {
       const k = len > max ? max / len : 1;
       knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
       let d: typeof cur = cur;
-      if (len < r.width * 0.12) d = null;
+      if (len < r.width * (cur ? 0.1 : 0.16)) d = null;
       else {
         const ax = Math.abs(dx), ay = Math.abs(dy);
         // histerese: segue no mesmo eixo até o outro passar 30% à frente (evita tremer na diagonal)
-        const useH = cur === 'left' || cur === 'right' ? ax * 1.3 > ay : cur === 'up' || cur === 'down' ? ax > ay * 1.3 : ax > ay;
+        const useH = cur === 'left' || cur === 'right' ? ax * 1.6 > ay : cur === 'up' || cur === 'down' ? ax > ay * 1.6 : ax > ay;
         d = useH ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
       }
       if (d !== cur) { cur = d; cbs.dir(d); if (d) buzz(6); }
@@ -444,6 +449,15 @@ export class UI {
     chip.innerHTML = label ? `<b>Z</b> ${label}` : '';
     chip.classList.toggle('show', !!label);
   }
+  /** Quem decide se o jogador está andando (o jogo liga isto). */
+  worldBusy: () => boolean = () => false;
+  /** Cortina preta das trocas de mapa; devolve a duração do escurecer em ms. */
+  fade(on: boolean): number {
+    let f = document.getElementById('fade');
+    if (!f) { f = document.createElement('div'); f.id = 'fade'; document.body.appendChild(f); }
+    f.classList.toggle('on', on);
+    return 150;
+  }
   /** Desenha em tempos ociosos o que a próxima batalha vai pedir, para ela abrir sem engasgo. */
   prewarmBattle(mapId: string, partnerId: number | undefined, wildIds: number[], appearance?: Appearance | null) {
     const theme = (ARENA_THEME[mapId] || 'floresta') as ArenaTheme;
@@ -454,9 +468,7 @@ export class UI {
       () => { if (partnerId) sprite(partnerId, 'back'); }, () => { if (appearance) heroFigure(appearance, 'up', 2); },
       ...wildIds.slice(0, 8).map((id) => () => { sprite(id, 'front'); }),
     ];
-    const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback || ((f: () => void) => window.setTimeout(f, 60));
-    const run = () => { const j = jobs.shift(); if (!j) return; try { j(); } catch { /* ignora */ } idle(run); };
-    idle(run);
+    whenIdle(jobs, () => this.worldBusy());
   }
   constructor() { window.addEventListener('keydown', (e) => this.battleKeys(e)); }
   private lastHp: { e?: number; p?: number } = {};

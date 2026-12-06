@@ -944,3 +944,11 @@ button:active:not(:disabled), .menu-item:active, .pk-btn:active:not(:disabled), 
   .starter-pick .starter-card small, .starter-pick .starter-card span { display: none; }
   .starter-pick .st-help { min-height: 64px; font-size: 14px; }
 }
+
+/* Fluidez: cortina das trocas de mapa e diálogo que desliza */
+#fade { position: fixed; inset: 0; background: #0c0a14; opacity: 0; pointer-events: none; z-index: 85; transition: opacity .15s ease-in; }
+#fade.on { opacity: 1; transition: opacity .15s ease-out; }
+#dialog.show { animation: dlg-in .16s ease-out; }
+@keyframes dlg-in { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.dlg-text .tw-on { will-change: contents; }
+@media (prefers-reduced-motion: reduce) { #fade, #fade.on { transition: none; } #dialog.show { animation: none; } }

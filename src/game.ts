@@ -57,7 +57,10 @@ export class Game {
     input.onCancel = () => this.onCancel();
     input.onMenu = () => this.openMenu();
     audio.setVolume(this.state.volume);
-    ui.renderTouch({ dir: (d) => input.pressDir(d), confirm: () => this.onConfirm(), cancel: () => this.onCancel() });
+    ui.worldBusy = () => this.renderer.busy;
+    // direcional: segurar anda; ao soltar depois de segurar, não sobra passo guardado para o lado errado
+    let padSince = 0;
+    ui.renderTouch({ dir: (d) => { if (d) { padSince = performance.now(); input.pressDir(d); } else { input.pressDir(null); if (performance.now() - padSince > 140) input.clearBuffer(); } }, confirm: () => this.onConfirm(), cancel: () => this.onCancel() });
     this.showTitle();
     this.loop();
   }
@@ -85,6 +88,7 @@ export class Game {
       const q = Math.floor(cyc / (Math.PI / 2));
       this.renderer.setPose(this.lastDir, this.moveTarget ? [1, 0, 3, 0][q] : 0);
       this.refreshActionHint();
+      this.renderer.busy = !!this.moveTarget || !!input.dir || this.transitioning;
     }
     if (this.state.guided && this.state.started && MAP_ORDER.includes(this.state.mapId)) { const t = this.guidedTarget(); this.renderer.setArrow(t.x, t.y, true); } else this.renderer.setArrow(0, 0, false);
     this.renderer.render();
@@ -161,12 +165,17 @@ export class Game {
   }
 
   // ---------- Mapa ----------
+  /** Pessoas fixas de um mapa (professor, enfermeira, líder, recruta), ao lado das portas. */
+  private npcsFor(map: { rows: string[] }) {
+    const npcs: { x: number; y: number; color: string; label: string }[] = [];
+    map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 2, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 2, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 2, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
+    return npcs;
+  }
   private loadCurrentMap() {
     const map = MAPS[this.state.mapId] || MAPS['vila-aurora'];
     this.state.currentCity = MAP_META[this.state.mapId]?.label || map.name;
     this.state.flags[`v_${this.state.mapId}`] = true;
-    const npcs: { x: number; y: number; color: string; label: string }[] = [];
-    map.rows.forEach((row, y) => { [...row].forEach((ch, x) => { if (ch === 'L') npcs.push({ x: x + 2, y, color: '#22c55e', label: 'Professor Cedro' }); if (ch === 'C') npcs.push({ x: x + 2, y, color: '#f472b6', label: 'Enfermeira' }); if (ch === 'G') npcs.push({ x: x + 2, y, color: '#f97316', label: 'Líder' }); if (ch === 'E') npcs.push({ x, y: y + 1, color: '#1f2937', label: 'Eclipse' }); }); });
+    const npcs = this.npcsFor(map);
     this.npcs = npcs.map(n => ({ x: n.x, y: n.y }));
     this.footprint = buildingFootprint(map);
     const first = this.state.party[0];
@@ -177,7 +186,7 @@ export class Game {
     this.prevTile = { x: this.state.x, y: this.state.y + 1 };
     audio.playTrack(MAP_META[this.state.mapId]?.kind === 'city' || MAP_META[this.state.mapId]?.kind === 'league' ? 'town' : 'route');
     const cityW = CITIES.find(c => c.name === MAP_META[this.state.mapId]?.wild);
-    { const i = MAP_ORDER.indexOf(this.state.mapId); const nb = this.state.mapId === 'quarto' ? ['vila-aurora'] : [MAP_ORDER[i + 1], MAP_ORDER[i - 1]]; nb.forEach(id => { if (id && MAPS[id]) this.renderer.prebake(MAPS[id]); }); }
+    { const i = MAP_ORDER.indexOf(this.state.mapId); const nb = this.state.mapId === 'quarto' ? ['vila-aurora'] : [MAP_ORDER[i + 1], MAP_ORDER[i - 1]]; nb.forEach(id => { if (id && MAPS[id]) this.renderer.prebake(MAPS[id], this.npcsFor(MAPS[id])); }); }
     ui.prewarmBattle(this.state.mapId, first?.id, cityW ? cityW.wild.concat(EXTRA_WILD[this.state.mapId] || []).map((w: { id: number }) => w.id) : [], this.state.appearance);
   }
   private tileAt(x: number, y: number): string { const map = MAPS[this.state.mapId]; return map.rows[y]?.[x] || '#'; }
@@ -193,7 +202,17 @@ export class Game {
     this.ffx += (this.prevTile.x - this.ffx) * ft;
     this.ffy += (this.prevTile.y - this.ffy) * ft;
     // passo em andamento: termina até o centro do tile antes de aceitar outra direção (sem cortar diagonal)
-    if (this.moveTarget) { this.advanceStep(dt); return; }
+    if (this.transitioning) return;
+    if (this.moveTarget) {
+      // voltar atrás no meio do passo responde na hora (o resto espera o centro do tile)
+      const d0 = input.dir;
+      const mdx = Math.sign(this.moveTarget.x - this.state.x), mdy = Math.sign(this.moveTarget.y - this.state.y);
+      const ddx = d0 === 'left' ? -1 : d0 === 'right' ? 1 : 0, ddy = d0 === 'up' ? -1 : d0 === 'down' ? 1 : 0;
+      if (d0 && ddx === -mdx && ddy === -mdy && (mdx || mdy)) { this.moveTarget = { x: this.state.x, y: this.state.y }; this.lastDir = d0; }
+      const left = this.advanceStep(dt);
+      if (left > 0 && !this.moveTarget && !this.transitioning && !this.inBattle && !ui.isDialogOpen()) this.tryMove(left / 4.6);
+      return;
+    }
     // direção: tecla segurada, ou toque guardado no buffer (consumido ao usar)
     let d = input.dir;
     if (!d) d = input.bufferedDir();
@@ -214,8 +233,8 @@ export class Game {
     this.advanceStep(dt);
   }
   /** Desliza em pixel até o centro do tile de destino (4,6 tiles/s). */
-  private advanceStep(dt: number) {
-    const t = this.moveTarget; if (!t) return;
+  private advanceStep(dt: number): number {
+    const t = this.moveTarget; if (!t) return 0;
     const step = 4.6 * dt;
     const distX = t.x - this.fx, distY = t.y - this.fy;
     const dist = Math.hypot(distX, distY);
@@ -228,11 +247,13 @@ export class Game {
       this.moveTarget = null;
       audio.footstep();
       this.onEnterTile(this.tileAt(t.x, t.y));
+      return step - dist;
     } else {
       this.fx += (distX / dist) * step;
       this.fy += (distY / dist) * step;
       this.walkPhase += step * Math.PI;
     }
+    return 0;
   }
   /** O que acontece ao entrar num tile novo: porta de mapa ou grama alta. */
   private onEnterTile(ch: string) {
@@ -243,8 +264,21 @@ export class Game {
       ui.showDialog(['Você desce a escada devagar. A casa cheira a café da manhã.', 'Mãe: "Vai com calma, meu amor! E não esquece: o Professor Cedro está esperando no laboratório, ao norte!"', 'Você abre a porta... e a Vila Aurora te recebe.'], '—', () => { this.save(); this.changeMap(); });
       return;
     }
-    if (ch === 'D') { this.changeMap(); return; }
+    if (ch === 'D') { this.fadeTo(() => this.changeMap()); return; }
     if (isGrass(ch) && this.state.starterChosen && Math.random() < 0.14) { this.startWildBattle(); return; }
+  }
+  private transitioning = false;
+  /** Escurece rápido, troca o mapa no escuro (o carregamento some atrás do preto) e clareia. */
+  private fadeTo(swap: () => void) {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    const f = ui.fade(true);
+    window.setTimeout(() => {
+      try { swap(); } finally {
+        // dois quadros para o mapa novo já estar desenhado antes de clarear
+        requestAnimationFrame(() => requestAnimationFrame(() => { ui.fade(false); this.transitioning = false; }));
+      }
+    }, f);
   }
   private changeMap() {
     const idx = MAP_ORDER.indexOf(this.state.mapId);
@@ -353,7 +387,11 @@ export class Game {
   }
   private lastActionKey = '';
   /** Mostra no botão A (e um balão "!" no mundo) quando dá para fazer alguma coisa. */
+  private hintState = '';
   private refreshActionHint() {
+    // só recalcula quando algo muda (posição, direção, andar, janelas), sem lixo por quadro
+    const st = `${this.state.x},${this.state.y},${this.lastDir},${!!this.moveTarget},${this.inBattle},${ui.isDialogOpen()},${ui.isMenuOpen()},${this.state.mapId}`;
+    if (st === this.hintState) return; this.hintState = st;
     const t = (!this.moveTarget && !this.inBattle && !ui.isDialogOpen() && !ui.isMenuOpen() && this.state.started) ? this.actionTarget() : null;
     const key = t ? `${t.label}@${t.x},${t.y}` : '';
     if (key === this.lastActionKey) return;

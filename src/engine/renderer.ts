@@ -29,6 +29,24 @@ function imgFor(url: string): HTMLImageElement {
   if (!img) { img = new Image(); img.src = url; imgCache.set(url, img); }
   return img;
 }
+const patCache = new Map<string, Layer>();
+function patternFor(b: Biome, tree: Parameters<typeof canopyPattern>[1]): Layer {
+  const k = b.tree + b.treeDark + tree; let v = patCache.get(k);
+  if (!v) { v = canopyPattern(b, tree); patCache.set(k, v); }
+  return v;
+}
+/** Roda uma fila de tarefas só nos intervalos ociosos e com o jogador parado, uma por vez. */
+export function whenIdle(jobs: Array<() => void>, busy: () => boolean) {
+  const ric = (window as unknown as { requestIdleCallback?: (f: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  const step = (d?: { timeRemaining(): number }) => {
+    if (!jobs.length) return;
+    if (busy() || (d && d.timeRemaining() < 8)) { window.setTimeout(() => schedule(), 250); return; }
+    const j = jobs.shift()!; try { j(); } catch { /* ignora */ }
+    schedule();
+  };
+  const schedule = () => { if (ric) ric(step, { timeout: 4000 }); else window.setTimeout(() => step(), 120); };
+  window.setTimeout(schedule, 500);
+}
 function clamp(v: number, a: number, b: number): number { return Math.max(a, Math.min(b, v)); }
 
 interface NpcDraw { x: number; y: number; sheet: HeroSheet; }
@@ -80,11 +98,16 @@ export class WorldRenderer {
 
   private actionMark: { x: number; y: number } | null = null;
   setActionMark(m: { x: number; y: number } | null) { this.actionMark = m; }
-  /** Assa em tempo ocioso o mapa que vem a seguir, para a troca de mapa não engasgar. */
-  prebake(map: MapDef) {
-    const run = () => { try { const st = styleFor(map.id); bakeLuz(map, styledBiome(biomeFor(map.id), st), st); } catch { /* ignora */ } };
-    const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback;
-    if (idle) idle(run); else window.setTimeout(run, 200);
+  /** true enquanto o jogador anda: o trabalho pesado de fundo espera ele parar. */
+  busy = false;
+  /** Assa (em tempo ocioso e com o jogador parado) o mapa vizinho e as pessoas dele, para a troca não engasgar. */
+  prebake(map: MapDef, npcs: { color: string; label: string }[] = []) {
+    const jobs: Array<() => void> = [
+      () => { const st = styleFor(map.id); bakeLuz(map, styledBiome(biomeFor(map.id), st), st); },
+      () => { const st = styleFor(map.id); patternFor(styledBiome(biomeFor(map.id), st), st.tree); },
+      ...npcs.map((n) => () => { heroSheet(npcAppearance(n.color, n.label), 1); }),
+    ];
+    whenIdle(jobs, () => this.busy);
   }
   private luz: { screen: LuzScreen; baked: LuzBaked } | null = null;
   constructor(canvas: HTMLCanvasElement) {
@@ -113,7 +136,7 @@ export class WorldRenderer {
     if (!this.map) return;
     const ctx = this.ctx;
     const indoor = this.map.id === 'quarto';
-    this.voidPattern = indoor ? null : ctx.createPattern(canopyPattern(this.biome, this.style.tree), 'repeat');
+    this.voidPattern = indoor ? null : ctx.createPattern(patternFor(this.biome, this.style.tree), 'repeat');
     this.cloudPattern = null; this.fogPattern = null;
     if (!indoor && this.style.clouds) {
       WorldRenderer.cloudCanvas ||= cloudLayer('rgba(18,22,64,0.13)', 0.3);
