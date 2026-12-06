@@ -8,6 +8,7 @@
 // que balança com o vento e quando o jogador passa, flores animadas, espuma
 // nas margens, sombras de nuvem ou neblina e floresta fechada fora do mapa.
 import { worldSprite } from './sprites';
+import { bakeLuz, Tiles, type LuzBaked, type LuzScreen } from './luzworld';
 import { heroSheet, npcAppearance, HeroSheet } from './hero';
 import { defaultAppearance } from '../data/customization';
 import type { Appearance } from '../data/customization';
@@ -76,6 +77,7 @@ export class WorldRenderer {
   private static cloudCanvas: Layer | null = null;
   private static fogCanvas: Layer | null = null;
 
+  private luz: { screen: LuzScreen; baked: LuzBaked } | null = null;
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
@@ -123,6 +125,7 @@ export class WorldRenderer {
     this.seed = map.id.length * 13 + 5;
     this.arrow.visible = false;
     this.ground = bakeGround(map, this.biome, this.seed, this.style);
+    try { this.luz = bakeLuz(map, this.biome, this.style); } catch (e) { console.warn('luz bake', e); this.luz = null; }
     this.voidColor = map.id === 'quarto' ? '#1a1424' : this.biome.treeDark;
     this.playerSheet = appearance || playerId !== null ? heroSheet(appearance ?? defaultAppearance(), 1) : null;
     this.followerUrl = followerId !== null ? worldSprite(followerId) : null;
@@ -338,7 +341,9 @@ export class WorldRenderer {
     }
 
     // 1) chão já pintado (um único carimbo)
-    ctx.drawImage(this.ground, -ox, -oy);
+    const L = this.luz;
+    if (L) { ctx.drawImage(L.baked.base, -ox, -oy); Tiles.drawLive(ctx, L.baked, L.screen, this.clock, -ox, -oy); }
+    else ctx.drawImage(this.ground, -ox, -oy);
     const indoor = map.id === 'quarto';
     const b = this.biome, st = this.style;
     const at = (x: number, y: number) => (map.rows[y]?.[x] || '.');
@@ -346,7 +351,7 @@ export class WorldRenderer {
     const isWater = (c: string) => c === 'w' || c === 'B';
 
     // 2) camada do chão animada: água, grama alta, flores e muros da borda
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!L) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const ch = at(x, y);
       const sx = x * TS - ox, sy = y * TS - oy;
       if (ch === 'w') {
@@ -385,6 +390,7 @@ export class WorldRenderer {
       const ch = at(x, y) as Tile;
       const sx = x * TS - ox, sy = y * TS - oy;
       const base = (y + 1) * TS;
+      if (L && !indoor && (ch === 'T' || ch === 'H' || ch === 'L' || ch === 'C' || ch === 'G' || ch === 'f' || ch === '#')) continue;
       if (ch === 'T') {
         const v = hash2(x, y, 31); const variant = v < 0.28 ? 0 : v < 0.7 ? 1 : 2;
         items.push({ sortY: base, draw: bottomOf(treeSprite(b, variant, st.tree), sx, sy) });
@@ -429,11 +435,16 @@ export class WorldRenderer {
     const front = (tx: number, ty: number) => {
       const gx = Math.round(tx), gy = Math.round(ty);
       if (at(gx, gy) !== 'g') return;
+      if (L) { Tiles.drawTallGrass(ctx, L.baked.B, gx * TS - ox, gy * TS - oy, gx, gy, this.clock); return; }
       ctx.drawImage(grassSprite(this.gBiome, this.grassLean(gx, gy), 'front'), gx * TS - ox, gy * TS - oy - 4);
     };
     if (this.playerSheet && !this.backdropMode) front(this.px, this.py);
     if (this.followerUrl && !this.backdropMode) front(this.fx, this.fy);
 
+    if (L) {
+      ctx.drawImage(L.baked.over, -ox, -oy - 40);
+      for (const c of L.baked.chimneys) this.chimneySmoke(c.x - ox, c.y - oy);
+    }
     // 4) clima: sombras de nuvem e neblina passando devagar, presas ao mundo
     if (this.cloudPattern) {
       ctx.save();
